@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.166.0
+
+- Add regression coverage proving MCP receipt creation returns the persisted receipt when configured project tests fail, while marking the tool result as an error.
+- Full test suite: 946 passed; version 0.166.0.
+
 ## 0.165.0
 
 - Add full-profile MCP receipt creation with explicit per-call confirmation and server-side write permission; preserve saved receipt evidence on policy failure.

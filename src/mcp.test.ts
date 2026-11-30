@@ -1256,6 +1256,40 @@ test("MCP receipt_create requires write permission and explicit confirmation", (
   }
 });
 
+test("MCP receipt_create returns the persisted receipt when project tests fail", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-receipt-failed-tests-"));
+  try {
+    const git = (args: string[]) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    git(["init"]);
+    git(["config", "user.email", "test@example.com"]);
+    git(["config", "user.name", "Test"]);
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ name: "receipt-test", scripts: { test: 'node -e "process.exit(1)"' } }, null, 2),
+      "utf8",
+    );
+    writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
+    git(["add", "."]);
+    git(["commit", "-m", "init"]);
+
+    const requests = [
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "receipt_create", arguments: { confirm: true } } },
+    ];
+    const created = runServer(dir, requests, ["--allow-write"]);
+    const result = created.responses.find((response) => response.id === 2)?.result as
+      | { isError?: boolean; structuredContent?: { tests?: { passed?: boolean; exitCode?: number } | null } }
+      | undefined;
+
+    assert.equal(result?.isError, true, created.stderr);
+    assert.equal(result?.structuredContent?.tests?.passed, false);
+    assert.equal(result?.structuredContent?.tests?.exitCode, 1);
+    assert.equal(existsSync(join(dir, ".git", "oc-pilot", "receipt.json")), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("MCP sast returns findings without a tool error", () => {
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-sast-"));
   try {

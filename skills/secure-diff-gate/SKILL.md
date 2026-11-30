@@ -13,7 +13,7 @@ skill checks all four before the change leaves the machine.
 ## Setup
 
 ```bash
-npm i -g oc-pilot@0.165.0
+npm i -g oc-pilot@0.166.0
 oc-pilot init --preset security,devops
 ```
 
