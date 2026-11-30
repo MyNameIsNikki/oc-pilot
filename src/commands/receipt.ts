@@ -145,6 +145,7 @@ function runVerify(values: ArgsValues, ctx: ReturnType<typeof resolveContext>): 
       commit: null,
       head: null,
       signature: "missing",
+      verificationWarnings: [],
       reason: `квитанция не найдена: ${path}`,
     };
     const text = ctx.flags.json
@@ -182,7 +183,7 @@ function runVerify(values: ArgsValues, ctx: ReturnType<typeof resolveContext>): 
           : "отсутствует";
   const text = ctx.flags.json
     ? `${JSON.stringify({ path, ...verification }, null, 2)}\n`
-    : `${renderReceipt(receipt, path)}Подпись: ${signatureText}.\nПроверка: ${verification.ok ? "действительна" : `недействительна — ${verification.reason}`}.\n`;
+    : `${renderReceipt(receipt, path)}Подпись: ${signatureText}.\nПроверка: ${verification.ok ? "действительна" : `недействительна — ${verification.reason}`}.\n${verification.verificationWarnings.length > 0 ? `Предупреждения проверки: ${verification.verificationWarnings.join(", ")}\n` : ""}`;
   const wrote = writeOutput(text, ctx.flags.output);
   if (wrote) log.success(`Отчёт сохранён: ${wrote}`);
 

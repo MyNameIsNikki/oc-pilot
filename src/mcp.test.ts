@@ -1163,6 +1163,7 @@ test("MCP receipt_verify rejects a missing and a tampered receipt", () => {
               worktreeStatus?: string;
               evidenceStatus?: string;
               evidenceReasons?: string[];
+              verificationWarnings?: string[];
               testsStatus?: string;
               preflightStatus?: string;
             };
@@ -1195,6 +1196,7 @@ test("MCP receipt_verify rejects a missing and a tampered receipt", () => {
     assert.ok(valid.result?.structuredContent?.evidenceReasons?.includes("tests_not_run"));
     assert.equal(valid.result?.structuredContent?.testsStatus, "not_run");
     assert.notEqual(valid.result?.structuredContent?.preflightStatus, "passed");
+    assert.ok(valid.result?.structuredContent?.verificationWarnings?.includes("signature_missing"));
     const incomplete = call(true);
     assert.notEqual(incomplete.result?.isError, true, incomplete.stderr);
     assert.equal(incomplete.result?._meta?.exitCode, 1);

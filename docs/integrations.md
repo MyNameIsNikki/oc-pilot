@@ -147,6 +147,12 @@ against a public key. Set MCP `require_complete: true`, or pass CLI
 evidence is incomplete or failed. Without that opt-in, the exit code continues
 to report receipt integrity for backward compatibility.
 
+`verificationWarnings` calls out verification that was not established:
+`signature_missing`, `signature_unchecked`, `worktree_unchecked`, and
+`head_unavailable`. They do not change the receipt hash or `ok` semantics;
+inspect them before treating an unsigned or unchecked receipt as authenticated
+or current.
+
 New receipts also store a bounded SHA-256 fingerprint of the tracked diff and
 untracked file contents. `worktreeStatus=unchanged` means that observed state
 matches the receipt; `changed` marks it stale; `unchecked` means an older
@@ -451,7 +457,7 @@ server. Add it to `~/.dsh/profiles/web/cordis.patch.yml`:
         serverName: oc_pilot
         transport: stdio
         command: npx
-        args: ['-y', 'oc-pilot@0.167.0', 'mcp', '--cwd', '/absolute/path/to/project']
+        args: ['-y', 'oc-pilot@0.168.0', 'mcp', '--cwd', '/absolute/path/to/project']
         toolCallTimeoutMs: 300000
 ```
 
@@ -547,7 +553,7 @@ The repository also ships a composite action, so the whole gate is:
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0
-- uses: MyNameIsNikki/oc-pilot@v0.167.0
+- uses: MyNameIsNikki/oc-pilot@v0.168.0
   with:
     command: scan
     args: --base origin/${{ github.base_ref }} --fail-on-secrets
@@ -644,7 +650,7 @@ The repository ships `.pre-commit-hooks.yaml`, so the standard
 ```yaml
 repos:
   - repo: https://github.com/MyNameIsNikki/oc-pilot
-    rev: v0.167.0
+    rev: v0.168.0
     hooks:
       - id: oc-pilot-secrets  # oc-pilot scan --staged
       - id: oc-pilot-review   # oc-pilot review --staged --fail-on critical --fail-on-secrets

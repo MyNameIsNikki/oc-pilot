@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.168.0
+
+- Receipt verification now emits advisory `verificationWarnings` for unsigned or unverifiable signatures, unchecked worktree fingerprints, and unavailable HEAD state. These warnings do not alter integrity or evidence verdicts.
+- 947 tests; version 0.168.0.
+
 ## 0.167.0
 
 - Add stable receipt evidence reason codes for missing tests, failed tests, and failed, skipped, or missing preflight checks.

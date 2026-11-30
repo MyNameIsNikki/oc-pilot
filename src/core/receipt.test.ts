@@ -95,6 +95,7 @@ test("buildReceipt round-trips through verifyReceipt", () => {
       "preflight_missing:honeypot",
       "preflight_missing:injection",
     ]);
+    assert.deepEqual(verification.verificationWarnings, ["signature_missing", "worktree_unchecked"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -240,6 +241,7 @@ test("legacy receipt without worktree fingerprint remains verifiable but uncheck
     assert.equal(verification.ok, true);
     assert.equal(verification.stale, false);
     assert.equal(verification.worktreeStatus, "unchecked");
+    assert.deepEqual(verification.verificationWarnings, ["signature_missing", "worktree_unchecked"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -291,6 +293,20 @@ test("signReceipt signs the hash and verifies with the matching key", () => {
     const unchecked = verifyReceipt(dir, receipt);
     assert.equal(unchecked.ok, true);
     assert.equal(unchecked.signature, "unchecked");
+    assert.deepEqual(unchecked.verificationWarnings, ["signature_unchecked", "worktree_unchecked"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("verification warns when the recorded HEAD cannot be read", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-receipt-no-git-"));
+  try {
+    const receipt = buildReceipt(body("0123456789abcdef"));
+    const verification = verifyReceipt(dir, receipt);
+    assert.equal(verification.ok, true);
+    assert.equal(verification.head, null);
+    assert.deepEqual(verification.verificationWarnings, ["signature_missing", "worktree_unchecked", "head_unavailable"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

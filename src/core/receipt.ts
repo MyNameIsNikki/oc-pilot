@@ -65,6 +65,7 @@ export interface ReceiptVerification {
   preflightStatus: ReceiptEvidenceCheckStatus | "incomplete";
   skippedChecks: string[];
   evidenceReasons: string[];
+  verificationWarnings: string[];
   reason?: string;
 }
 
@@ -324,6 +325,11 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
         : "missing";
 
   const evidence = receiptEvidence(receipt);
+  const verificationWarnings: string[] = [];
+  if (signatureStatus === "missing") verificationWarnings.push("signature_missing");
+  else if (signatureStatus === "unchecked") verificationWarnings.push("signature_unchecked");
+  if (worktreeStatus === "unchecked") verificationWarnings.push("worktree_unchecked");
+  if (receipt.commit !== null && head === null) verificationWarnings.push("head_unavailable");
 
   let reason: string | undefined;
   if (receipt.version !== RECEIPT_VERSION) {
@@ -353,6 +359,7 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
     preflightStatus: evidence.preflight,
     skippedChecks: evidence.skippedChecks,
     evidenceReasons: evidence.reasons,
+    verificationWarnings,
     reason,
   };
 }

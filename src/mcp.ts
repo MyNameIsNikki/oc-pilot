@@ -2126,7 +2126,7 @@ const TOOLS = [
   {
     name: "receipt_verify",
     description:
-      "Verify receipt integrity, HEAD freshness and its bounded worktree fingerprint, then report test/preflight evidence separately. evidenceReasons contains stable codes such as tests_not_run, tests_failed, preflight_failed, preflight_skipped:<id>, or preflight_missing:<id>. worktreeStatus=unchecked means legacy receipts or a snapshot that could not be computed; it is not proof that files are unchanged. ok=true only means the receipt is intact and current; it does not by itself prove the work is complete. Set require_complete=true to return policy exit code 1 unless evidenceStatus=complete; this is not a tool error. Read-only and offline.",
+      "Verify receipt integrity, HEAD freshness and its bounded worktree fingerprint, then report test/preflight evidence separately. evidenceReasons identifies incomplete or failed checks; verificationWarnings reports uncertainty such as signature_missing, signature_unchecked, worktree_unchecked, or head_unavailable. These warnings do not turn an unchecked state into verified evidence. ok=true only means the receipt is intact and current; it does not by itself prove the work is complete or its signature authenticated. Set require_complete=true to return policy exit code 1 unless evidenceStatus=complete; this is not a tool error. Read-only and offline.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
