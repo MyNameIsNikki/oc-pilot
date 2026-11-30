@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.167.0
+
+- Add stable receipt evidence reason codes for missing tests, failed tests, and failed, skipped, or missing preflight checks.
+- Full test suite: 946 passed; version 0.167.0.
+
 ## 0.166.0
 
 - Add regression coverage proving MCP receipt creation returns the persisted receipt when configured project tests fail, while marking the tool result as an error.

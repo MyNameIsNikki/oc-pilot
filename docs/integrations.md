@@ -135,7 +135,10 @@ receipt actually records a successful test run and every required preflight
 check: `complete`, `incomplete` or `failed`. `testsStatus` is `passed`,
 `failed` or `not_run`; `preflightStatus` is `passed`, `failed` or `incomplete`.
 Missing or skipped preflight checks are listed in `skippedChecks` (missing
-checks use the `missing:<id>` form). In particular, a receipt created with
+checks use the `missing:<id>` form). `evidenceReasons` gives concise stable
+codes: `tests_not_run`, `tests_failed`, `preflight_failed` (aggregate) plus
+`preflight_failed:<id>` for each failed check,
+`preflight_skipped:<id>`, and `preflight_missing:<id>`. In particular, a receipt created with
 `oc-pilot receipt --no-run` may be intact (`ok: true`) while its evidence is
 incomplete. Do not equate a valid hash with proof that the work passed tests
 and quality checks. A signature marked `unchecked` was not authenticated
@@ -448,7 +451,7 @@ server. Add it to `~/.dsh/profiles/web/cordis.patch.yml`:
         serverName: oc_pilot
         transport: stdio
         command: npx
-        args: ['-y', 'oc-pilot@0.166.0', 'mcp', '--cwd', '/absolute/path/to/project']
+        args: ['-y', 'oc-pilot@0.167.0', 'mcp', '--cwd', '/absolute/path/to/project']
         toolCallTimeoutMs: 300000
 ```
 
@@ -544,7 +547,7 @@ The repository also ships a composite action, so the whole gate is:
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0
-- uses: MyNameIsNikki/oc-pilot@v0.166.0
+- uses: MyNameIsNikki/oc-pilot@v0.167.0
   with:
     command: scan
     args: --base origin/${{ github.base_ref }} --fail-on-secrets
@@ -641,7 +644,7 @@ The repository ships `.pre-commit-hooks.yaml`, so the standard
 ```yaml
 repos:
   - repo: https://github.com/MyNameIsNikki/oc-pilot
-    rev: v0.166.0
+    rev: v0.167.0
     hooks:
       - id: oc-pilot-secrets  # oc-pilot scan --staged
       - id: oc-pilot-review   # oc-pilot review --staged --fail-on critical --fail-on-secrets

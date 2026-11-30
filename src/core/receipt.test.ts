@@ -87,6 +87,14 @@ test("buildReceipt round-trips through verifyReceipt", () => {
     assert.equal(verification.testsStatus, "passed");
     assert.equal(verification.preflightStatus, "incomplete");
     assert.deepEqual(verification.skippedChecks, ["missing:sast", "missing:authz", "missing:tests", "missing:slop", "missing:honeypot", "missing:injection"]);
+    assert.deepEqual(verification.evidenceReasons, [
+      "preflight_missing:sast",
+      "preflight_missing:authz",
+      "preflight_missing:tests",
+      "preflight_missing:slop",
+      "preflight_missing:honeypot",
+      "preflight_missing:injection",
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -110,11 +118,13 @@ test("receiptEvidence separates integrity from test and preflight completeness",
     tests: "passed",
     preflight: "passed",
     skippedChecks: [],
+    reasons: [],
   });
 
   const noTests = buildReceipt({ ...body(null), tests: null, preflight: fullPreflight });
   assert.equal(receiptEvidence(noTests).status, "incomplete");
   assert.equal(receiptEvidence(noTests).tests, "not_run");
+  assert.deepEqual(receiptEvidence(noTests).reasons, ["tests_not_run"]);
 
   const failedTests = buildReceipt({
     ...body(null),
@@ -122,6 +132,21 @@ test("receiptEvidence separates integrity from test and preflight completeness",
     preflight: fullPreflight,
   });
   assert.equal(receiptEvidence(failedTests).status, "failed");
+  assert.deepEqual(receiptEvidence(failedTests).reasons, ["tests_failed"]);
+
+  const skippedPreflight = buildReceipt({
+    ...body(null),
+    preflight: { ...fullPreflight, checks: fullPreflight.checks.map((check) => check.id === "sast" ? { ...check, status: "skip" as const } : check) },
+  });
+  assert.equal(receiptEvidence(skippedPreflight).status, "incomplete");
+  assert.deepEqual(receiptEvidence(skippedPreflight).reasons, ["preflight_skipped:sast"]);
+
+  const failedPreflight = buildReceipt({
+    ...body(null),
+    preflight: { ...fullPreflight, status: "fail", checks: fullPreflight.checks.map((check) => check.id === "sast" ? { ...check, status: "fail" as const } : check) },
+  });
+  assert.equal(receiptEvidence(failedPreflight).status, "failed");
+  assert.deepEqual(receiptEvidence(failedPreflight).reasons, ["preflight_failed", "preflight_failed:sast"]);
 });
 
 test("verifyReceipt rejects a tampered body", () => {

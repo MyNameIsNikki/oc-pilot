@@ -64,6 +64,7 @@ export interface ReceiptVerification {
   testsStatus: ReceiptEvidenceCheckStatus;
   preflightStatus: ReceiptEvidenceCheckStatus | "incomplete";
   skippedChecks: string[];
+  evidenceReasons: string[];
   reason?: string;
 }
 
@@ -74,6 +75,7 @@ export interface ReceiptEvidence {
   tests: ReceiptEvidenceCheckStatus;
   preflight: ReceiptEvidenceCheckStatus | "incomplete";
   skippedChecks: string[];
+  reasons: string[];
 }
 
 export function receiptEvidence(receipt: Receipt): ReceiptEvidence {
@@ -84,6 +86,9 @@ export function receiptEvidence(receipt: Receipt): ReceiptEvidence {
       : "failed";
   const skippedChecks = receipt.preflight.checks
     .filter((check) => check.status === "skip")
+    .map((check) => check.id);
+  const failedChecks = receipt.preflight.checks
+    .filter((check) => check.status === "fail")
     .map((check) => check.id);
   const observedChecks = new Set(receipt.preflight.checks.map((check) => check.id));
   const missingChecks = REQUIRED_PREFLIGHT_CHECKS.filter((id) => !observedChecks.has(id));
@@ -100,11 +105,21 @@ export function receiptEvidence(receipt: Receipt): ReceiptEvidence {
       : tests === "not_run" || preflight === "incomplete"
         ? "incomplete"
         : "complete";
+  const reasons: string[] = [];
+  if (tests === "not_run") reasons.push("tests_not_run");
+  else if (tests === "failed") reasons.push("tests_failed");
+  if (preflightFailed) {
+    reasons.push("preflight_failed");
+    for (const id of failedChecks) reasons.push(`preflight_failed:${id}`);
+  }
+  for (const id of skippedChecks) reasons.push(`preflight_skipped:${id}`);
+  for (const id of missingChecks) reasons.push(`preflight_missing:${id}`);
   return {
     status,
     tests,
     preflight,
     skippedChecks: [...skippedChecks, ...missingChecks.map((id) => `missing:${id}`)],
+    reasons,
   };
 }
 
@@ -337,6 +352,7 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
     testsStatus: evidence.tests,
     preflightStatus: evidence.preflight,
     skippedChecks: evidence.skippedChecks,
+    evidenceReasons: evidence.reasons,
     reason,
   };
 }
@@ -363,6 +379,7 @@ export function renderReceipt(receipt: Receipt, savedPath?: string): string {
 
   const evidence = receiptEvidence(receipt);
   lines.push(`Доказательства: ${evidence.status} (тесты: ${evidence.tests}; preflight: ${evidence.preflight})`);
+  if (evidence.reasons.length > 0) lines.push(`Причины: ${evidence.reasons.join(", ")}`);
   if (evidence.skippedChecks.length > 0) {
     lines.push(`Проверки, требующие внимания: ${evidence.skippedChecks.join(", ")}`);
   }
