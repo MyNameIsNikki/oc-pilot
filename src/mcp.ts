@@ -2109,6 +2109,21 @@ const TOOLS = [
     },
   },
   {
+    name: "receipt_create",
+    description:
+      "Create a local completion receipt after running offline preflight and the configured or detected project test command. This writes .git/oc-pilot/receipt.json and may execute the project's test script; requires confirm=true and an MCP server started with --allow-write. On a policy failure it still returns the saved receipt as structuredContent with isError=true (inspect tests/preflight; do not assume no receipt was written). If no test command is detected, tests are recorded as not run and evidence is incomplete.",
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["confirm"],
+      properties: {
+        confirm: { type: "boolean", description: "Must be true to write the receipt and run the detected project test command" },
+        ...RESULT_PROPERTIES,
+      },
+    },
+  },
+  {
     name: "receipt_verify",
     description:
       "Verify receipt integrity, HEAD freshness and its bounded worktree fingerprint, then report test/preflight evidence separately. worktreeStatus=unchecked means legacy receipts or a snapshot that could not be computed; it is not proof that files are unchanged. ok=true only means the receipt is intact and current; it does not by itself prove the work is complete. Set require_complete=true to return policy exit code 1 unless evidenceStatus=complete; this is not a tool error. Read-only and offline.",
@@ -4844,6 +4859,18 @@ async function callReceiptVerify(input: JsonObject, cwd: string): Promise<ToolRe
   return toToolResult(await runCli(args, cwd));
 }
 
+async function callReceiptCreate(input: JsonObject, cwd: string): Promise<ToolResult> {
+  if (booleanArg(input, "confirm") !== true) {
+    throw new ToolInputError("receipt_create requires confirm=true; this writes a receipt and may run project tests");
+  }
+  const result = await runCli(["receipt", "--json"], cwd);
+  const toolResult = toToolResult(result);
+  if (result.exitCode !== 0 && toolResult.isError !== true) {
+    return { ...toolResult, isError: true };
+  }
+  return toolResult;
+}
+
 async function callStats(input: JsonObject, cwd: string): Promise<ToolResult> {
   const args = ["stats", "--json"];
   if (booleanArg(input, "clear")) args.push("--clear");
@@ -4865,6 +4892,9 @@ async function callSlop(input: JsonObject, cwd: string): Promise<ToolResult> {
 
 async function dispatchTool(name: string, input: JsonObject, cwd: string, readOnly: boolean): Promise<ToolResult> {
   if (readOnly) {
+    if (name === "receipt_create") {
+      throw new ToolInputError("receipt_create writes a receipt and may run tests; start the MCP server with --allow-write");
+    }
     if (name === "fix" && booleanArg(input, "apply")) {
       throw new ToolInputError("fix apply is disabled in read-only mode; start the MCP server with --allow-write");
     }
@@ -5141,6 +5171,8 @@ async function dispatchTool(name: string, input: JsonObject, cwd: string, readOn
       return callReady(input, cwd);
     case "receipt_verify":
       return callReceiptVerify(input, cwd);
+    case "receipt_create":
+      return callReceiptCreate(input, cwd);
     default:
       throw new ToolInputError(`Unknown tool: ${name}`);
   }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -1208,6 +1208,49 @@ test("MCP receipt_verify rejects a missing and a tampered receipt", () => {
     assert.equal(tampered.result?._meta?.exitCode, 1);
     assert.equal(tampered.result?.structuredContent?.ok, false);
     assert.equal(tampered.result?.structuredContent?.hashOk, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("MCP receipt_create requires write permission and explicit confirmation", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-receipt-create-"));
+  try {
+    const git = (args: string[]) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    git(["init"]);
+    git(["config", "user.email", "test@example.com"]);
+    git(["config", "user.name", "Test"]);
+    writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
+    git(["add", "."]);
+    git(["commit", "-m", "init"]);
+    const requests = (args: { confirm: boolean; command?: string }) => [
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "receipt_create", arguments: args } },
+    ];
+    const readOnly = runServer(dir, requests({ confirm: true }), ["--read-only"], "full");
+    const denied = readOnly.responses.find((response) => response.id === 2)?.result as
+      | { isError?: boolean; content?: Array<{ text: string }> }
+      | undefined;
+    assert.equal(denied?.isError, true, readOnly.stderr);
+    assert.match(denied?.content?.[0]?.text ?? "", /--allow-write/);
+    assert.equal(existsSync(join(dir, ".git", "oc-pilot", "receipt.json")), false);
+
+    const unconfirmed = runServer(dir, requests({ confirm: false }), ["--allow-write"]);
+    const refused = unconfirmed.responses.find((response) => response.id === 2)?.result as
+      | { isError?: boolean; content?: Array<{ text: string }> }
+      | undefined;
+    assert.equal(refused?.isError, true, unconfirmed.stderr);
+    assert.match(refused?.content?.[0]?.text ?? "", /confirm=true/);
+    assert.equal(existsSync(join(dir, ".git", "oc-pilot", "receipt.json")), false);
+
+    const created = runServer(dir, requests({ confirm: true }), ["--allow-write"]);
+    const result = created.responses.find((response) => response.id === 2)?.result as
+      | { isError?: boolean; structuredContent?: { tests?: { passed?: boolean } | null; worktreeHash?: string | null } }
+      | undefined;
+    assert.notEqual(result?.isError, true, created.stderr);
+    assert.equal(result?.structuredContent?.tests, null);
+    assert.equal(typeof result?.structuredContent?.worktreeHash, "string");
+    assert.equal(existsSync(join(dir, ".git", "oc-pilot", "receipt.json")), true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

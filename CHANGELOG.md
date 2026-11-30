@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.165.0
+
+- Add full-profile MCP receipt creation with explicit per-call confirmation and server-side write permission; preserve saved receipt evidence on policy failure.
+- Full test suite: 945 passed; version 0.165.0.
+
 ## 0.164.0
 
 - Bind completion receipts to a bounded fingerprint of tracked and untracked worktree content; verification now detects edits made after receipt creation and marks legacy or unbounded snapshots as unchecked.
