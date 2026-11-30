@@ -13,6 +13,7 @@ import {
   receiptHash,
   receiptPath,
   renderReceipt,
+  receiptEvidence,
   saveReceipt,
   signReceipt,
   verifyReceipt,
@@ -81,9 +82,45 @@ test("buildReceipt round-trips through verifyReceipt", () => {
     assert.equal(verification.hashOk, true);
     assert.equal(verification.stale, false);
     assert.equal(verification.reason, undefined);
+    assert.equal(verification.evidenceStatus, "incomplete");
+    assert.equal(verification.testsStatus, "passed");
+    assert.equal(verification.preflightStatus, "incomplete");
+    assert.deepEqual(verification.skippedChecks, ["missing:sast", "missing:authz", "missing:tests", "missing:slop", "missing:honeypot", "missing:injection"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("receiptEvidence separates integrity from test and preflight completeness", () => {
+  const fullPreflight: PreflightReport = {
+    status: "pass",
+    diff: { source: "git diff HEAD", files: 1, additions: 2, deletions: 0 },
+    checks: ["secrets", "sast", "authz", "deps", "tests", "slop", "honeypot", "injection"].map((id) => ({
+      id: id as PreflightReport["checks"][number]["id"],
+      label: id,
+      status: "pass" as const,
+      summary: "passed",
+      details: [],
+    })),
+  };
+  const complete = buildReceipt({ ...body(null), tests: body(null).tests, preflight: fullPreflight });
+  assert.deepEqual(receiptEvidence(complete), {
+    status: "complete",
+    tests: "passed",
+    preflight: "passed",
+    skippedChecks: [],
+  });
+
+  const noTests = buildReceipt({ ...body(null), tests: null, preflight: fullPreflight });
+  assert.equal(receiptEvidence(noTests).status, "incomplete");
+  assert.equal(receiptEvidence(noTests).tests, "not_run");
+
+  const failedTests = buildReceipt({
+    ...body(null),
+    tests: { ...body(null).tests!, passed: false, exitCode: 1 },
+    preflight: fullPreflight,
+  });
+  assert.equal(receiptEvidence(failedTests).status, "failed");
 });
 
 test("verifyReceipt rejects a tampered body", () => {
@@ -210,6 +247,7 @@ test("renderReceipt describes the run", () => {
   assert.match(text, /Дифф: 1 файл\(ов\), \+2 \/ -0/);
   assert.match(text, /Тесты: npm test — пройдены \(12 мс\)/);
   assert.match(text, /Preflight: пройден — проверок с замечаниями: 0 из 2/);
+  assert.match(text, /Доказательства: incomplete/);
   assert.match(text, /Хеш: /);
   assert.match(text, /Сохранено: \/tmp\/receipt\.json/);
   assert.equal(text.endsWith("\n"), true);

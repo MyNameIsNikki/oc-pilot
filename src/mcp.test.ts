@@ -1154,7 +1154,14 @@ test("MCP receipt_verify rejects a missing and a tampered receipt", () => {
       const result = responses.find((response) => response.id === 2)?.result as
         | {
             isError?: boolean;
-            structuredContent?: { ok?: boolean; hashOk?: boolean; stale?: boolean };
+            structuredContent?: {
+              ok?: boolean;
+              hashOk?: boolean;
+              stale?: boolean;
+              evidenceStatus?: string;
+              testsStatus?: string;
+              preflightStatus?: string;
+            };
             _meta?: { exitCode?: number };
           }
         | undefined;
@@ -1179,6 +1186,9 @@ test("MCP receipt_verify rejects a missing and a tampered receipt", () => {
     assert.equal(valid.result?.structuredContent?.ok, true);
     assert.equal(valid.result?.structuredContent?.hashOk, true);
     assert.equal(valid.result?.structuredContent?.stale, false);
+    assert.equal(valid.result?.structuredContent?.evidenceStatus, "incomplete");
+    assert.equal(valid.result?.structuredContent?.testsStatus, "not_run");
+    assert.notEqual(valid.result?.structuredContent?.preflightStatus, "passed");
 
     const path = join(dir, ".git", "oc-pilot", "receipt.json");
     const receipt = JSON.parse(readFileSync(path, "utf8")) as { createdAt: string };

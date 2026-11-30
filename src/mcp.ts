@@ -2111,7 +2111,7 @@ const TOOLS = [
   {
     name: "receipt_verify",
     description:
-      "Verify the oc-pilot receipt for the current HEAD: recompute its SHA-256 hash, compare the recorded commit with HEAD and report whether the recorded tests passed. Read-only and offline, so it is free and safe in read-only mode. A missing, edited or stale receipt returns exit code 1 with ok=false, not a tool error.",
+      "Verify receipt integrity and freshness for HEAD, then report evidence separately: tests must have passed and all required preflight checks must have run without skips for evidenceStatus=complete. ok=true only means the receipt is intact and current; it does not by itself prove the work is complete. Read-only and offline. A missing, edited or stale receipt returns exit code 1 with ok=false, not a tool error.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -5823,7 +5823,7 @@ function promptBody(name: string, args: JsonObject): string {
     case "prove-tests":
       return `Call the oc-pilot "mutate" tool on the current change with max_mutants=20 and min_score=80. Each surviving mutant is a behavior the tests do not protect: add or strengthen the smallest test that would kill it, then call "mutate" again. Do not change production code only to satisfy a mutant, do not weaken assertions, and do not lower min_score to get a pass. Report the mutation score, the surviving mutants with file:line, and the tests you added.${suffix}`;
     case "prove-done":
-      return `Do not say the work is done yet. Call the oc-pilot "receipt_verify" tool. A valid proof has ok=true, hashOk=true, stale=false and tests.passed=true for the current HEAD. If the receipt is missing, stale or reports failing tests, run the suite and create a fresh receipt with oc-pilot receipt, then call "receipt_verify" again. Use oc-pilot receipt --no-run only when tests cannot run here, and say so explicitly. Never edit a receipt by hand and never claim completion while ok is false or tests.passed is false. Report the receipt path, the commit and what was verified.${suffix}`;
+      return `Do not say the work is done yet. Call the oc-pilot "receipt_verify" tool. A complete proof requires ok=true, hashOk=true, stale=false, evidenceStatus="complete", testsStatus="passed" and preflightStatus="passed" for the current HEAD. Signature status must be valid when a trusted public key is configured; unchecked means authenticity was not verified. If the receipt is missing, stale, incomplete or reports failed tests/checks, run the required checks and create a fresh receipt with oc-pilot receipt, then call "receipt_verify" again. Use oc-pilot receipt --no-run only when tests cannot run here, and say explicitly that evidence is incomplete. Never edit a receipt by hand and never claim completion while integrity fails or evidenceStatus is not complete. Report the receipt path, the commit, integrity status and evidence status.${suffix}`;
     default:
       return `Review my change with the oc-pilot "review" tool.${suffix}`;
   }

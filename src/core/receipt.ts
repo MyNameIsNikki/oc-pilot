@@ -45,6 +45,8 @@ export interface Receipt extends ReceiptBody {
 }
 
 export type ReceiptSignatureStatus = "valid" | "invalid" | "missing" | "unchecked";
+export type ReceiptEvidenceStatus = "complete" | "incomplete" | "failed";
+export type ReceiptEvidenceCheckStatus = "passed" | "failed" | "not_run";
 
 export interface ReceiptVerification {
   ok: boolean;
@@ -53,7 +55,53 @@ export interface ReceiptVerification {
   commit: string | null;
   head: string | null;
   signature: ReceiptSignatureStatus;
+  /** Integrity/freshness is separate from whether the recorded checks establish completion. */
+  evidenceStatus: ReceiptEvidenceStatus;
+  testsStatus: ReceiptEvidenceCheckStatus;
+  preflightStatus: ReceiptEvidenceCheckStatus | "incomplete";
+  skippedChecks: string[];
   reason?: string;
+}
+
+const REQUIRED_PREFLIGHT_CHECKS = ["secrets", "sast", "authz", "deps", "tests", "slop", "honeypot", "injection"] as const;
+
+export interface ReceiptEvidence {
+  status: ReceiptEvidenceStatus;
+  tests: ReceiptEvidenceCheckStatus;
+  preflight: ReceiptEvidenceCheckStatus | "incomplete";
+  skippedChecks: string[];
+}
+
+export function receiptEvidence(receipt: Receipt): ReceiptEvidence {
+  const tests: ReceiptEvidenceCheckStatus = receipt.tests === null
+    ? "not_run"
+    : receipt.tests.passed && receipt.tests.exitCode === 0 && !receipt.tests.timedOut
+      ? "passed"
+      : "failed";
+  const skippedChecks = receipt.preflight.checks
+    .filter((check) => check.status === "skip")
+    .map((check) => check.id);
+  const observedChecks = new Set(receipt.preflight.checks.map((check) => check.id));
+  const missingChecks = REQUIRED_PREFLIGHT_CHECKS.filter((id) => !observedChecks.has(id));
+  const preflightFailed = receipt.preflight.status === "fail" || receipt.preflight.checks.some((check) => check.status === "fail");
+  const preflightIncomplete = skippedChecks.length > 0 || missingChecks.length > 0;
+  const preflight: ReceiptEvidenceCheckStatus | "incomplete" = preflightFailed
+    ? "failed"
+    : preflightIncomplete
+      ? "incomplete"
+      : "passed";
+  const status: ReceiptEvidenceStatus =
+    tests === "failed" || preflight === "failed"
+      ? "failed"
+      : tests === "not_run" || preflight === "incomplete"
+        ? "incomplete"
+        : "complete";
+  return {
+    status,
+    tests,
+    preflight,
+    skippedChecks: [...skippedChecks, ...missingChecks.map((id) => `missing:${id}`)],
+  };
 }
 
 /** Stable digest of the receipt body; the hash field itself is excluded. */
@@ -210,6 +258,8 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
           : "invalid"
         : "missing";
 
+  const evidence = receiptEvidence(receipt);
+
   let reason: string | undefined;
   if (receipt.version !== RECEIPT_VERSION) {
     reason = `версия квитанции ${receipt.version}, ожидается ${RECEIPT_VERSION}`;
@@ -230,6 +280,10 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
     commit: receipt.commit,
     head,
     signature: signatureStatus,
+    evidenceStatus: evidence.status,
+    testsStatus: evidence.tests,
+    preflightStatus: evidence.preflight,
+    skippedChecks: evidence.skippedChecks,
     reason,
   };
 }
@@ -251,6 +305,12 @@ export function renderReceipt(receipt: Receipt, savedPath?: string): string {
     lines.push("Тесты: не запускались");
   }
 
+  const evidence = receiptEvidence(receipt);
+  lines.push(`Доказательства: ${evidence.status} (тесты: ${evidence.tests}; preflight: ${evidence.preflight})`);
+  if (evidence.skippedChecks.length > 0) {
+    lines.push(`Проверки, требующие внимания: ${evidence.skippedChecks.join(", ")}`);
+  }
+
   const failed = receipt.preflight.checks.filter((check) => check.status === "fail").length;
   const verdict = receipt.preflight.status === "pass" ? "пройден" : "провален";
   lines.push(`Preflight: ${verdict} — проверок с замечаниями: ${failed} из ${receipt.preflight.checks.length}`);
@@ -259,4 +319,3 @@ export function renderReceipt(receipt: Receipt, savedPath?: string): string {
   if (savedPath) lines.push(`Сохранено: ${savedPath}`);
   return `${lines.join("\n")}\n`;
 }
-

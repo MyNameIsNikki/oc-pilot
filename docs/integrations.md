@@ -126,6 +126,21 @@ All tools return:
 A policy failure is **not** an MCP tool error. The agent should read
 `structuredContent.findings` and decide what to do.
 
+### Completion evidence and receipts
+
+`receipt_verify` (full profile) reports two independent things. `ok`,
+`hashOk`, `stale` and `signature` describe receipt integrity, freshness and
+optional signature verification. `evidenceStatus` describes whether the
+receipt actually records a successful test run and every required preflight
+check: `complete`, `incomplete` or `failed`. `testsStatus` is `passed`,
+`failed` or `not_run`; `preflightStatus` is `passed`, `failed` or `incomplete`.
+Missing or skipped preflight checks are listed in `skippedChecks` (missing
+checks use the `missing:<id>` form). In particular, a receipt created with
+`oc-pilot receipt --no-run` may be intact (`ok: true`) while its evidence is
+incomplete. Do not equate a valid hash with proof that the work passed tests
+and quality checks. A signature marked `unchecked` was not authenticated
+against a public key.
+
 ## MCP resources
 
 The server also exposes read-only context through MCP resources and resource
@@ -412,7 +427,7 @@ server. Add it to `~/.dsh/profiles/web/cordis.patch.yml`:
         serverName: oc_pilot
         transport: stdio
         command: npx
-        args: ['-y', 'oc-pilot@0.161.0', 'mcp', '--cwd', '/absolute/path/to/project']
+        args: ['-y', 'oc-pilot@0.162.0', 'mcp', '--cwd', '/absolute/path/to/project']
         toolCallTimeoutMs: 300000
 ```
 
@@ -508,7 +523,7 @@ The repository also ships a composite action, so the whole gate is:
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0
-- uses: MyNameIsNikki/oc-pilot@v0.161.0
+- uses: MyNameIsNikki/oc-pilot@v0.162.0
   with:
     command: scan
     args: --base origin/${{ github.base_ref }} --fail-on-secrets
@@ -605,7 +620,7 @@ The repository ships `.pre-commit-hooks.yaml`, so the standard
 ```yaml
 repos:
   - repo: https://github.com/MyNameIsNikki/oc-pilot
-    rev: v0.161.0
+    rev: v0.162.0
     hooks:
       - id: oc-pilot-secrets  # oc-pilot scan --staged
       - id: oc-pilot-review   # oc-pilot review --staged --fail-on critical --fail-on-secrets
