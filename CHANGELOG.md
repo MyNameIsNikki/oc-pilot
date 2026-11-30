@@ -1,10 +1,16 @@
 # Changelog
 
-## 0.162.0
+## 0.163.0
+
+- Add opt-in `--require-complete` to receipt verification; keep receipt integrity separate from test/preflight evidence and preserve the legacy default exit code.
+- MCP `receipt_verify` supports `require_complete: true`; document policy verdicts and test CLI/MCP behavior.
+- 940 tests; version 0.163.0.
+
+## 0.163.0
 
 - Major quality-gate and MCP update: repository hygiene, cache retention, modular flight pipeline, lazy CLI routes, compact MCP profiles, AI Hygiene Score, SARIF, Slop Guard, dependency checks, butterfly, blindfold, apoptosis, and aggregate metrics.
 - MCP check provides a concise read-only verdict with explicit incomplete status and sanitized findings; compact tool catalog remains six tools.
-- 939 tests; version 0.162.0.
+- 939 tests; version 0.163.0.
 
 ## 0.160.0
 

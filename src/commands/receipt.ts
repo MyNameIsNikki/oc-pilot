@@ -31,6 +31,7 @@ import { VERSION } from "../version.js";
 
 const OPTIONS: OptionSpec = withCommon({
   verify: { type: "boolean" },
+  "require-complete": { type: "boolean" },
   sign: { type: "boolean" },
   key: { type: "string" },
   "public-key": { type: "string" },
@@ -68,6 +69,7 @@ preflight, а также SHA-256 всех этих данных. Модель н
 
 Опции:
       --verify              проверить сохранённую квитанцию вместо создания
+      --require-complete    с --verify требовать тесты и полный preflight
       --sign                подписать квитанцию Ed25519-ключом
       --key <file>          приватный ключ для --sign (или OC_PILOT_RECEIPT_KEY)
       --public-key <file>   публичный ключ для --verify (или .oc-pilot/receipt.pub)
@@ -184,7 +186,8 @@ function runVerify(values: ArgsValues, ctx: ReturnType<typeof resolveContext>): 
   const wrote = writeOutput(text, ctx.flags.output);
   if (wrote) log.success(`Отчёт сохранён: ${wrote}`);
 
-  return verification.ok ? 0 : 1;
+  if (!verification.ok) return 1;
+  return asBoolean(values, "require-complete") && verification.evidenceStatus !== "complete" ? 1 : 0;
 }
 
 export async function runReceipt(argv: string[]): Promise<number> {

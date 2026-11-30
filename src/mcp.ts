@@ -2111,7 +2111,7 @@ const TOOLS = [
   {
     name: "receipt_verify",
     description:
-      "Verify receipt integrity and freshness for HEAD, then report evidence separately: tests must have passed and all required preflight checks must have run without skips for evidenceStatus=complete. ok=true only means the receipt is intact and current; it does not by itself prove the work is complete. Read-only and offline. A missing, edited or stale receipt returns exit code 1 with ok=false, not a tool error.",
+      "Verify receipt integrity and freshness for HEAD, then report evidence separately: tests must have passed and all required preflight checks must have run without skips for evidenceStatus=complete. ok=true only means the receipt is intact and current; it does not by itself prove the work is complete. Set require_complete=true to return policy exit code 1 unless evidenceStatus=complete; this is not a tool error. Read-only and offline.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -2124,6 +2124,10 @@ const TOOLS = [
         public_key: {
           type: "string",
           description: "Public key file for the signature check; defaults to .oc-pilot/receipt.pub",
+        },
+        require_complete: {
+          type: "boolean",
+          description: "Return policy failure unless tests passed and every required preflight check ran without skips",
         },
         ...RESULT_PROPERTIES,
       },
@@ -4836,6 +4840,7 @@ async function callReceiptVerify(input: JsonObject, cwd: string): Promise<ToolRe
   if (receipt) args.push("--receipt", receipt);
   const publicKey = stringArg(input, "public_key");
   if (publicKey) args.push("--public-key", publicKey);
+  if (booleanArg(input, "require_complete")) args.push("--require-complete");
   return toToolResult(await runCli(args, cwd));
 }
 

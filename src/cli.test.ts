@@ -1707,7 +1707,7 @@ test("receipt records a run and verifies against HEAD", () => {
       cwd: dir,
     });
 
-    const created = runCli(["receipt", "--cwd", dir, "--json", "--no-slop"], dir);
+    const created = runCli(["receipt", "--cwd", dir, "--json"], dir);
     assert.equal(created.status, 0, created.stderr);
     const receipt = JSON.parse(created.stdout) as {
       commit: string;
@@ -1727,6 +1727,9 @@ test("receipt records a run and verifies against HEAD", () => {
     assert.equal(verification.ok, true);
     assert.equal(verification.hashOk, true);
     assert.equal(verification.stale, false);
+    const requiredEvidence = runCli(["receipt", "--verify", "--require-complete", "--cwd", dir, "--json"], dir);
+    assert.equal(requiredEvidence.status, 1, requiredEvidence.stderr);
+    assert.equal(JSON.parse(requiredEvidence.stdout).evidenceStatus, "incomplete");
 
     const tampered = { ...receipt, tests: { ...receipt.tests, passed: false } };
     writeFileSync(saved, JSON.stringify(tampered, null, 2), "utf8");
@@ -1735,6 +1738,8 @@ test("receipt records a run and verifies against HEAD", () => {
     const rejection = JSON.parse(rejected.stdout) as { ok: boolean; hashOk: boolean };
     assert.equal(rejection.ok, false);
     assert.equal(rejection.hashOk, false);
+    const incomplete = runCli(["receipt", "--verify", "--require-complete", "--cwd", dir, "--json"], dir);
+    assert.equal(incomplete.status, 1, incomplete.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

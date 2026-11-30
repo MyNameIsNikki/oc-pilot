@@ -1136,7 +1136,9 @@ test("MCP receipt_verify rejects a missing and a tampered receipt", () => {
     git(["add", "."]);
     git(["commit", "-m", "init"]);
 
-    const call = () => {
+    const call = (requireComplete = false) => {
+      const arguments_: Record<string, unknown> = {};
+      if (requireComplete) arguments_.require_complete = true;
       const { responses, stderr } = runServer(dir, [
         {
           jsonrpc: "2.0",
@@ -1148,7 +1150,7 @@ test("MCP receipt_verify rejects a missing and a tampered receipt", () => {
           jsonrpc: "2.0",
           id: 2,
           method: "tools/call",
-          params: { name: "receipt_verify", arguments: {} },
+          params: { name: "receipt_verify", arguments: arguments_ },
         },
       ]);
       const result = responses.find((response) => response.id === 2)?.result as
@@ -1189,6 +1191,11 @@ test("MCP receipt_verify rejects a missing and a tampered receipt", () => {
     assert.equal(valid.result?.structuredContent?.evidenceStatus, "incomplete");
     assert.equal(valid.result?.structuredContent?.testsStatus, "not_run");
     assert.notEqual(valid.result?.structuredContent?.preflightStatus, "passed");
+    const incomplete = call(true);
+    assert.notEqual(incomplete.result?.isError, true, incomplete.stderr);
+    assert.equal(incomplete.result?._meta?.exitCode, 1);
+    assert.equal(incomplete.result?.structuredContent?.ok, true);
+    assert.equal(incomplete.result?.structuredContent?.evidenceStatus, "incomplete");
 
     const path = join(dir, ".git", "oc-pilot", "receipt.json");
     const receipt = JSON.parse(readFileSync(path, "utf8")) as { createdAt: string };
