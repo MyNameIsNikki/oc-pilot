@@ -20,6 +20,8 @@ const OPTIONS: OptionSpec = withCommon({
   offline: { type: "boolean" },
   "fail-on-vuln": { type: "string" },
   sbom: { type: "string" },
+  "registry-check": { type: "boolean" },
+  "include-scoped": { type: "boolean" },
 });
 
 const HELP = `Использование:
@@ -44,6 +46,8 @@ const HELP = `Использование:
       --offline                не ходить в сеть, использовать кеш .oc-pilot/osv-cache.json
       --osv-url <url>          другой endpoint OSV (по умолчанию api.osv.dev)
       --sbom <file>            записать CycloneDX SBOM по версиям из lockfile
+      --registry-check        проверить изменения Git-индекса в публичном npm registry
+      --include-scoped        с --registry-check отправлять также имена @scope/package
 ${COMMON_HELP}
 
 Примеры:
@@ -57,6 +61,7 @@ ${COMMON_HELP}
   oc-pilot deps --fix --fail-on-issue high
   oc-pilot deps --audit --fail-on-vuln high
   oc-pilot deps --audit --offline --json
+  oc-pilot security deps --registry-check --json
   oc-pilot deps --sbom sbom.json`;
 
 const SEVERITIES = new Set<DepSeverity>(["high", "medium", "low"]);
@@ -115,6 +120,31 @@ export async function runDeps(argv: string[]): Promise<number> {
   const vulnGateRaw = asString(values, "fail-on-vuln");
   const vulnGate = vulnGateRaw ? parseVulnSeverity(vulnGateRaw) : undefined;
   const osvUrl = asString(values, "osv-url");
+
+  const registryCheck = asBoolean(values, "registry-check");
+  const includeScoped = asBoolean(values, "include-scoped");
+  if (includeScoped && !registryCheck) {
+    throw new PilotError("--include-scoped требует --registry-check", { exitCode: 2 });
+  }
+  if (registryCheck) {
+    if (fix || whyName || audit || offline || sbomFile || osvUrl || gate || vulnGate || ctx.flags.dryRun) {
+      throw new PilotError("Запустите --registry-check отдельно от других режимов deps.", { exitCode: 2 });
+    }
+    const { stagedRegistryCandidates, checkStagedRegistry } = await import("../core/deps-registry.js");
+    const result = await checkStagedRegistry(stagedRegistryCandidates(ctx.cwd, ignore, includeScoped));
+    const labels = {
+      "missing-package": "пакет не найден в публичном npm",
+      "missing-version": "версия не найдена в публичном npm",
+      "recent-package": "пакет создан менее 7 дней назад; проверьте вручную",
+      unverified: "не удалось проверить; повторите запрос",
+    };
+    writeOutput(ctx.flags.json ? JSON.stringify(result, null, 2) : [
+      `[NPM REGISTRY] проверено: ${result.checked}, пропущено вне области проверки: ${result.skipped}`,
+      ...result.findings.map(({ name, issue, version }) => `  ${name}${version ? `@${version}` : ""} — ${labels[issue]}`),
+    ].join("\n"), ctx.flags.output);
+    if (result.findings.some(({ issue }) => issue === "unverified")) return 2;
+    return result.findings.some(({ issue }) => issue === "missing-package" || issue === "missing-version") ? 1 : 0;
+  }
 
   if (offline && !audit) {
     throw new PilotError("--offline требует --audit", { hint: "Добавьте --audit или уберите --offline.", exitCode: 2 });

@@ -6,8 +6,9 @@ import { writeOutput } from "../core/io.js";
 import { log } from "../core/log.js";
 import { COMMON_HELP, parseCommandArgs, resolveContext, withCommon, type OptionSpec } from "../core/options.js";
 import { asBoolean, asString, type ArgsValues } from "../core/parse.js";
-import { renderPreflight, type PreflightCheckId } from "../core/preflight.js";
-import { collectPreflight } from "../core/preflight-run.js";
+import { buildPreflightReport, renderPreflight, type PreflightCheckId } from "../core/preflight.js";
+import { collectPreflightInput } from "../core/preflight-run.js";
+import { preflightSarif } from "../core/preflight-sarif.js";
 
 const OPTIONS: OptionSpec = withCommon({
   diff: { type: "string" },
@@ -61,6 +62,7 @@ const HELP = `Использование:
       --no-injection        не проверять prompt-injection в тексте для агента
       --invariants          дополнительно проверить .oc-pilot/invariants.md моделью
       --fail-on-invariants  считать любое нарушение инвариантов блокирующим
+      --format sarif        офлайн-находки в SARIF 2.1.0 для GitHub Code Scanning
 ${COMMON_HELP}
 
 Примеры:
@@ -113,7 +115,7 @@ export async function runPreflight(argv: string[]): Promise<number> {
   const data = await loadDiff(values, ctx, positionals, { optionalGit: true });
 
   const gate = parseGate(asString(values, "fail-on-issue"));
-  const report = collectPreflight(ctx.cwd, data, {
+  const input = collectPreflightInput(ctx.cwd, data, {
     disabled,
     depsGate: gate,
     sastGate: gate,
@@ -122,6 +124,7 @@ export async function runPreflight(argv: string[]): Promise<number> {
     since: asString(values, "since"),
     includeTests: asBoolean(values, "include-tests"),
   });
+  const report = buildPreflightReport(input);
 
   const invariants = asBoolean(values, "invariants")
     ? await checkInvariants(
@@ -139,9 +142,11 @@ export async function runPreflight(argv: string[]): Promise<number> {
     : undefined;
 
   const payload = invariants ? { ...report, invariants } : report;
-  const text = ctx.flags.json
-    ? `${JSON.stringify(payload, null, 2)}\n`
-    : `${renderPreflight(report)}${invariants ? `\n${invariants.content}` : ""}`;
+  const text = ctx.flags.format === "sarif"
+    ? preflightSarif(input, report)
+    : ctx.flags.json
+      ? `${JSON.stringify(payload, null, 2)}\n`
+      : `${renderPreflight(report)}${invariants ? `\n${invariants.content}` : ""}`;
   const wrote = writeOutput(text, ctx.flags.output);
   if (wrote) log.success(`Отчёт сохранён: ${wrote}`);
 

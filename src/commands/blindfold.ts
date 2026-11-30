@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
-import { buildBlindfoldPrompt, judgeBlindfold, obfuscateCode, parseBlindfoldVerdict, parseMinConfidence, renderBlindfold, type BlindfoldReport } from "../core/blindfold.js";
+import { buildBlindfoldPrompt, judgeBlindfold, obfuscateCode, parseBlindfoldVerdict, parseMinConfidence, redactBlindfoldPreview, renderBlindfold, type BlindfoldReport } from "../core/blindfold.js";
 import { splitDiffBlocks } from "../core/diff.js";
 import { loadDiff } from "../core/diff-source.js";
 import { PilotError } from "../core/errors.js";
@@ -22,6 +22,7 @@ const OPTIONS: OptionSpec = withCommon({
   context: { type: "string" },
   "min-confidence": { type: "string" },
   "dry-run": { type: "boolean" },
+  "privacy-preview": { type: "boolean" },
 });
 
 const HELP = `Использование:
@@ -45,6 +46,7 @@ JSON-вердикт. Если логика непонятна, найдена у
       --context <text>       что делает код и что проверить
       --min-confidence <0-1> минимальная уверенность модели (по умолчанию 0.6)
       --dry-run              показать обезличенный код без вызова модели
+      --privacy-preview      офлайн-экспорт одного JS/TS-файла без литералов, комментариев и карты имён
       --json                 вернуть JSON с вердиктом и картой замен
 ${COMMON_HELP}
 
@@ -52,6 +54,7 @@ ${COMMON_HELP}
   oc-pilot blindfold --staged --context "платежный расчёт"
   oc-pilot blindfold --file src/wallet.ts --min-confidence 0.8
   oc-pilot blindfold --diff changes.diff --dry-run
+  oc-pilot lab blindfold --file src/app.ts --privacy-preview
   oc-pilot blindfold --file src/app.ts --json`;
 
 const MAX_FILE_BYTES = 256_000;
@@ -101,6 +104,27 @@ export async function runBlindfold(argv: string[]): Promise<number> {
 
   const ctx = resolveContext(values);
   const file = asString(values, "file");
+  if (asBoolean(values, "privacy-preview")) {
+    if (!file || !/\.(?:[cm]?[jt]s)$/i.test(file) ||
+      ["diff", "stdin", "staged", "unstaged", "base", "include-untracked", "context", "dry-run"].some((key) => values[key] !== undefined && values[key] !== false)) {
+      throw new PilotError("--privacy-preview требует один JS/TS-файл через --file, без diff, контекста и --dry-run.", { exitCode: 2 });
+    }
+    try {
+      const root = realpathSync(ctx.cwd);
+      const target = realpathSync(safeFile(root, file));
+      safeFile(root, target);
+      const stat = statSync(target);
+      if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("unsupported file");
+      const input = readFileSync(target);
+      if (input.length > MAX_FILE_BYTES) throw new Error("oversized file");
+      const code = redactBlindfoldPreview(new TextDecoder("utf-8", { fatal: true }).decode(input));
+      writeOutput(ctx.flags.json ? JSON.stringify({ code }, null, 2) : code, ctx.flags.output);
+    } catch (error) {
+      if (error instanceof PilotError) throw error;
+      throw new PilotError("Не удалось подготовить предпросмотр: нужен читаемый UTF-8 файл до 256 000 байт внутри проекта.", { exitCode: 2 });
+    }
+    return 0;
+  }
   const minConfidence = parseMinConfidence(asString(values, "min-confidence"));
   const dryRun = asBoolean(values, "dry-run");
   let source: string;

@@ -146,3 +146,35 @@ test("a clean command passes without faults", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("selected environment variables are absent only in the child", async () => {
+  const key = "OC_PILOT_BUTTERFLY_TEST_OPTIONAL";
+  const original = process.env[key];
+  const dir = makeRepo({ "src/env.mjs": `console.log(Object.hasOwn(process.env, ${JSON.stringify(key)}) ? "present" : "missing");\n` });
+  try {
+    process.env[key] = "fixture";
+    const options = { command: "node src/env.mjs", timeoutMs: 10_000 };
+    const baseline = await runButterfly(dir, options);
+    assert.equal(baseline.status, "pass", baseline.output);
+    assert.match(baseline.output, /present/);
+    const report = await runButterfly(dir, {
+      ...options,
+      unsetEnv: [process.platform === "win32" ? key.toLowerCase() : key],
+    });
+    assert.equal(report.status, "pass", report.output);
+    assert.match(report.output, /missing/);
+    assert.equal(process.env[key], "fixture");
+  } finally {
+    if (original === undefined) delete process.env[key];
+    else process.env[key] = original;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("reserved and malformed environment names are rejected before running the command", async () => {
+  for (const name of ["NODE_OPTIONS", "OC_PILOT_BUTTERFLY_LOG", "invalid=name", ""]) {
+    await assert.rejects(runButterfly(process.cwd(), { command: "node --version", unsetEnv: [name] }), {
+      exitCode: 2,
+    });
+  }
+});

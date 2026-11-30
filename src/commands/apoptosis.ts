@@ -1,5 +1,6 @@
 import { applyApoptosis, renderApoptosis, scanApoptosis } from "../core/apoptosis.js";
 import { PilotError } from "../core/errors.js";
+import { checkExpiry } from "../core/expiry.js";
 import { writeOutput } from "../core/io.js";
 import { log } from "../core/log.js";
 import { COMMON_HELP, parseCommandArgs, resolveContext, withCommon, type OptionSpec } from "../core/options.js";
@@ -16,12 +17,16 @@ const OPTIONS: OptionSpec = withCommon({
 const HELP = `Использование:
   oc-pilot apoptosis scan [опции]
   oc-pilot apoptosis apply --confirm [опции]
+  oc-pilot lab apoptosis check [--json]
 
 Ищет функции с маркером /* @lifespan: 30d */. Если маркер старше
 указанного срока и на функцию больше нет ссылок, она получает статус
 [Senescent]. \`apply\` комментирует такие функции в отдельном git
 worktree, запускает тесты и переносит diff в рабочий проект только
 при зелёном прогоне. Без --confirm apply не работает.
+
+Подкоманда check проверяет комментарии с @expires YYYY-MM-DD в HEAD.
+День истечения включён (UTC). Просроченная или неверная дата даёт exit 1.
 
 Опции:
       --command <cmd>        тестовая команда (по умолчанию из проекта)
@@ -52,6 +57,17 @@ export async function runApoptosis(argv: string[]): Promise<number> {
 
   const action = positionals[0] ?? "scan";
   const ctx = resolveContext(values);
+  if (action === "check") {
+    const report = checkExpiry(ctx.cwd);
+    const text = report.findings.length === 0
+      ? `[APOPTOSIS] Просроченных или неверных дат нет (${report.as_of} UTC).`
+      : report.findings.map(({ file, line, reason, date }) =>
+        `${JSON.stringify(file)}:${line}: ${reason === "expired" ? `срок истёк ${date}` : "ожидается дата YYYY-MM-DD"}`,
+      ).join("\n");
+    const wrote = writeOutput(ctx.flags.json ? JSON.stringify(report, null, 2) : text, ctx.flags.output);
+    if (wrote) log.success(`Отчёт сохранён: ${wrote}`);
+    return report.findings.length > 0 ? 1 : 0;
+  }
   if (action === "scan") {
     const report = scanApoptosis(ctx.cwd);
     if (ctx.flags.json) {
@@ -97,7 +113,7 @@ export async function runApoptosis(argv: string[]): Promise<number> {
   }
 
   throw new PilotError(`Неизвестная подкоманда apoptosis: ${action}`, {
-    hint: "Доступно: scan, apply.",
+    hint: "Доступно: scan, apply, check.",
     exitCode: 2,
   });
 }

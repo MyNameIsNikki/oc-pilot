@@ -17,6 +17,7 @@ export interface ButterflyOptions {
   fsFailRate?: number;
   timeoutMs?: number;
   scope?: string[];
+  unsetEnv?: string[];
 }
 
 export interface ButterflyFaults {
@@ -47,6 +48,17 @@ const DEFAULT_LATENCY_MS = 3_000;
 const DEFAULT_BROKEN_JSON_RATE = 0.02;
 const DEFAULT_FS_FAIL_RATE = 0.05;
 const DEFAULT_TIMEOUT_MS = 120_000;
+
+function omitEnvironment(names: string[]): Record<string, undefined> {
+  const normalize = (name: string): string => process.platform === "win32" ? name.toUpperCase() : name;
+  const omitted = new Set(names.map(normalize));
+  for (const name of omitted) {
+    if (!/^[a-z_][a-z0-9_]*$/i.test(name) || /^(?:NODE_OPTIONS|OC_PILOT_BUTTERFLY(?:_LOG)?|NO_COLOR|FORCE_COLOR)$/i.test(name)) {
+      throw new PilotError("Некорректное или зарезервированное имя переменной для --unset-env.", { exitCode: 2 });
+    }
+  }
+  return Object.fromEntries(Object.keys(process.env).filter((name) => omitted.has(normalize(name))).map((name) => [name, undefined]));
+}
 
 function rate(value: number | undefined, fallback: number): number {
   const parsed = value ?? fallback;
@@ -98,6 +110,7 @@ function makeSummary(status: ButterflyStatus, faults: ButterflyFaults): string {
 
 /** Runs the project test command with deterministic fetch/fs/db fault injection. */
 export async function runButterfly(cwd: string, options: ButterflyOptions): Promise<ButterflyReport> {
+  const omittedEnv = omitEnvironment(options.unsetEnv ?? []);
   const seed = Math.max(0, Math.floor(options.seed ?? DEFAULT_SEED));
   const failRate = rate(options.failRate, DEFAULT_FAIL_RATE);
   const latencyRate = rate(options.latencyRate, DEFAULT_LATENCY_RATE);
@@ -124,6 +137,7 @@ export async function runButterfly(cwd: string, options: ButterflyOptions): Prom
     const result = await runShellCommand(options.command, cwd, {
       timeoutMs,
       env: {
+        ...omittedEnv,
         NODE_OPTIONS: nodeOptions,
         OC_PILOT_BUTTERFLY: JSON.stringify({
           seed,

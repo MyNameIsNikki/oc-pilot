@@ -21,9 +21,11 @@ function runServer(
   dir: string,
   requests: unknown[],
   args: string[] = [],
+  profile: "default" | "full" = "full",
 ): { status: number | null; responses: JsonRpcResponse[]; stderr: string } {
   const input = `${requests.map((request) => JSON.stringify(request)).join("\n")}\n`;
-  const result = spawnSync(process.execPath, [MCP, "--cwd", dir, ...args], {
+  const profileArgs = profile === "full" ? ["--mcp-profile=full"] : [];
+  const result = spawnSync(process.execPath, [MCP, "--cwd", dir, ...profileArgs, ...args], {
     input,
     encoding: "utf8",
     timeout: 60_000,
@@ -35,6 +37,85 @@ function runServer(
     .map((line) => JSON.parse(line) as JsonRpcResponse);
   return { status: result.status, responses, stderr: result.stderr ?? "" };
 }
+
+test("MCP compact profile exposes only its supported tools and prompts over stdio", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-compact-"));
+  try {
+    const { status, responses, stderr } = runServer(dir, [
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+      { jsonrpc: "2.0", id: 2, method: "prompts/list" },
+      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "stats", arguments: { clear: true } } },
+      { jsonrpc: "2.0", id: 4, method: "prompts/get", params: { name: "fix-failing-tests" } },
+    ], [], "default");
+    assert.equal(status, 0, stderr);
+    const byId = new Map(responses.map((response) => [response.id, response]));
+    const tools = byId.get(1)?.result as { tools: Array<{ name: string }> };
+    assert.deepEqual(tools.tools.map(({ name }) => name).sort(), ["boundaries", "check", "flight_prove", "review", "scan", "test_guard"]);
+    const prompts = byId.get(2)?.result as { prompts: Array<{ name: string }> };
+    assert.deepEqual(prompts.prompts.map(({ name }) => name).sort(), ["preflight-before-commit", "review-my-diff", "secure-change"]);
+    const blocked = byId.get(3)?.result as { isError: boolean; content: Array<{ text: string }> };
+    assert.equal(blocked.isError, true);
+    assert.match(blocked.content[0]?.text ?? "", /compact profile.*--mcp-profile=full/);
+    assert.equal(byId.get(4)?.error?.code, -32602);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("MCP metrics exposes only aggregates from an operator-configured source", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-metrics-"));
+  try {
+    writeFileSync(join(dir, "operator.log"), [
+      "ERROR TypeError: PRIVATE_MESSAGE",
+      "ERROR PrivateExceptionLabel: PRIVATE_STACK",
+      "WARN duration_ms=45",
+    ].join("\n"));
+    const requests = [
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "metrics", arguments: {} } },
+      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "metrics", arguments: { logs: "CLIENT_PATH" } } },
+    ];
+    for (const profile of ["default", "full"] as const) {
+      const { status, responses, stderr } = runServer(dir, requests, ["--read-only", "--metrics-logs", "operator.log"], profile);
+      assert.equal(status, 0, stderr);
+      const listed = responses[0].result as { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }> };
+      assert.equal(listed.tools.find(({ name }) => name === "metrics")?.annotations?.readOnlyHint, true);
+      if (profile === "default") assert.equal(listed.tools.length, 7);
+      const result = responses[1].result as { structuredContent: unknown; content: Array<{ text: string }> };
+      assert.deepEqual(result.structuredContent, {
+        files: 1, lines: 3, error_count: 2, warn_count: 1, info_count: 0, debug_count: 0, other_count: 0,
+        exceptions: [{ type: "TypeError", count: 1 }, { type: "other", count: 1 }],
+        durations_ms: { count: 1, p50: 45, p95: 45, max: 45 },
+      });
+      assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+      const rejected = responses[2].result as { isError: boolean; content: Array<{ text: string }> };
+      assert.equal(rejected.isError, true);
+      assert.match(rejected.content[0].text, /takes no arguments/);
+      assert.doesNotMatch(JSON.stringify(responses), /PRIVATE_|PrivateExceptionLabel|operator\.log|CLIENT_PATH/);
+    }
+    const disabled = runServer(dir, requests.slice(0, 2));
+    assert.equal(disabled.status, 0, disabled.stderr);
+    assert.doesNotMatch(JSON.stringify(disabled.responses[0]), /"name":"metrics"/);
+    assert.match(JSON.stringify(disabled.responses[1]), /Unknown tool: metrics/);
+    const unavailable = runServer(dir, requests.slice(1, 2), ["--metrics-logs", "missing-private.log"], "default");
+    assert.equal(unavailable.status, 0, unavailable.stderr);
+    assert.match(JSON.stringify(unavailable.responses[0]), /Metrics unavailable/);
+    assert.doesNotMatch(JSON.stringify(unavailable.responses[0]), /missing-private/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("MCP rejects invalid profile names", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-profile-"));
+  try {
+    const { status, stderr } = runServer(dir, [], ["--mcp-profile=invalid"], "default");
+    assert.equal(status, 2);
+    assert.match(stderr, /--mcp-profile must be compact or full/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("MCP initialize, tools/list and tools/call work over stdio", () => {
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-"));
@@ -943,6 +1024,46 @@ test("MCP preflight returns a failing verdict without a tool error", () => {
     const secrets = result?.structuredContent?.checks?.find((check) => check.id === "secrets");
     assert.equal(secrets?.status, "fail");
     assert.match(result?.content?.[0]?.text ?? "", /"status": "fail"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("MCP check returns a concise safe verdict for staged changes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-check-"));
+  try {
+    const git = (args: string[]) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    git(["init"]);
+    git(["config", "user.email", "test@example.com"]);
+    git(["config", "user.name", "Test"]);
+    writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
+    git(["add", "."]);
+    git(["commit", "-m", "init"]);
+    const secretFixture = ["AKIAIOSFODNN", "7EXAMPLE"].join("");
+    writeFileSync(join(dir, "app.ts"), `export const value = "${secretFixture}";\n`, "utf8");
+    git(["add", "app.ts"]);
+
+    const { responses, stderr } = runServer(dir, [
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "check", arguments: { staged: true } } },
+      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "check", arguments: { staged: true, unstaged: true } } },
+    ], [], "default");
+    assert.equal(responses[0]?.result && (responses[0].result as { tools: Array<{ name: string }> }).tools.length, 6);
+    const result = responses[1]?.result as {
+      isError?: boolean;
+      structuredContent?: { status?: string; complete?: boolean; checks?: Array<{ id: string; status: string; summary: string }>; next?: string };
+      _meta?: { exitCode?: number };
+    };
+    assert.notEqual(result.isError, true, stderr);
+    assert.equal(result.structuredContent?.status, "fail");
+    assert.equal(result.structuredContent?.complete, false);
+    assert.equal(result._meta?.exitCode, 1);
+    assert.ok(result.structuredContent?.checks?.some((check) => check.id === "secrets" && check.status === "fail"));
+    assert.ok(result.structuredContent?.next?.includes("oc-pilot check preflight"));
+    assert.doesNotMatch(JSON.stringify(result), new RegExp(`${secretFixture}|app\\.ts|diff`));
+    const invalid = responses[2]?.result as { isError?: boolean; content?: Array<{ text: string }> };
+    assert.equal(invalid.isError, true);
+    assert.match(invalid.content?.[0]?.text ?? "", /Choose one check scope/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

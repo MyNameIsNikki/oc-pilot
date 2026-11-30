@@ -20,7 +20,7 @@ inputs:
     required: false
     default: "."
   version:
-    description: "Install this oc-pilot version from npm. Empty installs the action checkout."
+    description: "Install this oc-pilot version from npm. Empty builds and installs the action checkout."
     required: false
     default: ""
   annotations:
@@ -45,7 +45,13 @@ runs:
         if [ -n "${OC_PILOT_ACTION_VERSION}" ]; then
           npm install -g "oc-pilot@${OC_PILOT_ACTION_VERSION}"
         else
-          npm install -g "${GITHUB_ACTION_PATH}"
+          package_dir=$(mktemp -d)
+          trap 'rm -rf -- "$package_dir"' EXIT
+          cd "${GITHUB_ACTION_PATH}"
+          npm ci --include=dev
+          npm run build
+          tarball=$(npm pack --silent --pack-destination "$package_dir")
+          npm install -g --ignore-scripts "$package_dir/$tarball"
         fi
 
     - name: Run analysis

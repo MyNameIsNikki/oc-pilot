@@ -69,5 +69,5 @@ test("buildSarif produces a 2.1.0 log with driver and rules", () => {
   assert.deepEqual(ruleIds.sort(), [CRITICAL_RULE_ID, SECRET_RULE_ID, WARNING_RULE_ID].sort());
   const result = log.runs[0]!.results[0]!;
   assert.equal(result.locations?.[0]?.physicalLocation.artifactLocation.uri, "src/config.ts");
-  assert.equal(result.locations?.[0]?.physicalLocation.region.startLine, 3);
+  assert.equal(result.locations?.[0]?.physicalLocation.region?.startLine, 3);
 });

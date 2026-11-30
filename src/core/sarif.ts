@@ -49,7 +49,7 @@ export interface SarifResultInput {
 
 interface SarifPhysicalLocation {
   artifactLocation: { uri: string };
-  region: { startLine: number };
+  region?: { startLine: number };
 }
 
 interface SarifResult {
@@ -77,7 +77,8 @@ export interface SarifLog {
   ];
 }
 
-function toResult(input: SarifResultInput): SarifResult {
+function toResult(input: SarifResultInput, preciseLocations: boolean): SarifResult {
+  const line = input.line;
   const result: SarifResult = {
     ruleId: input.ruleId,
     level: input.level,
@@ -88,7 +89,9 @@ function toResult(input: SarifResultInput): SarifResult {
       {
         physicalLocation: {
           artifactLocation: { uri: input.file.replace(/\\/g, "/") },
-          region: { startLine: input.line && input.line > 0 ? input.line : 1 },
+          ...(!preciseLocations || (line !== undefined && Number.isInteger(line) && line > 0)
+            ? { region: { startLine: line && line > 0 ? line : 1 } }
+            : {}),
         },
       },
     ];
@@ -97,7 +100,23 @@ function toResult(input: SarifResultInput): SarifResult {
 }
 
 /** Builds a SARIF 2.1.0 log for GitHub Code Scanning. */
-export function buildSarif(results: SarifResultInput[]): SarifLog {
+export function buildSarif(
+  results: SarifResultInput[],
+  options: { declareResultRules?: boolean; preciseLocations?: boolean } = {},
+): SarifLog {
+  const rules = new Map(RULES.map((rule) => [rule.id, rule]));
+  if (options.declareResultRules) {
+    for (const { ruleId } of results) {
+      if (!rules.has(ruleId)) {
+        rules.set(ruleId, {
+          id: ruleId,
+          name: ruleId,
+          shortDescription: { text: ruleId },
+          defaultConfiguration: { level: "warning" },
+        });
+      }
+    }
+  }
   return {
     $schema: SARIF_SCHEMA,
     version: SARIF_VERSION,
@@ -108,10 +127,10 @@ export function buildSarif(results: SarifResultInput[]): SarifLog {
             name: "oc-pilot",
             informationUri: "https://github.com/MyNameIsNikki/oc-pilot",
             version: VERSION,
-            rules: RULES,
+          rules: [...rules.values()],
           },
         },
-        results: results.map(toResult),
+        results: results.map((input) => toResult(input, options.preciseLocations === true)),
       },
     ],
   };

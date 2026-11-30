@@ -123,3 +123,40 @@ test("describeTestWeakening lists findings and caps the list", () => {
   assert.match(lines[0] ?? "", /tests\/a\.test\.ts:1 \[skipped-test\]/);
   assert.match(text, /…и ещё 2/);
 });
+
+test("detects removed node:assert checks even when a whole test file is deleted", () => {
+  const diff = [
+    'diff --git "a/test space.test.ts" "b/test space.test.ts"',
+    '--- "a/test space.test.ts"',
+    '+++ /dev/null',
+    '@@ -1,2 +0,0 @@',
+    '-assert.equal(actual, expected);',
+    '-assert.deepStrictEqual(result, expected);',
+  ].join("\n");
+  const findings = analyzeTestWeakness(diff);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0]?.kind, "removed-assertions");
+  assert.equal(findings[0]?.file, "test space.test.ts");
+  assert.match(findings[0]?.detail ?? "", /удалено проверок: 2/);
+});
+
+test("detects new source suppressions without treating documentation or context as findings", () => {
+  const diff = makeDiff("src/app.ts", [
+    " // @ts-ignore already present",
+    "+// @ts-ignore new directive",
+    "+/* eslint-disable-next-line */",
+    "+const result = value as any;",
+    "+const docs = 'const result = value as any';",
+    "+const invariant = 'eslint-disable';",
+    "+const stable: unknown = value;",
+  ]);
+  assert.deepEqual(analyzeTestWeakness(diff).map(({ kind, line }) => [kind, line]), [
+    ["suppressed-type-check", 2], ["disabled-lint", 3], ["explicit-any", 4],
+  ]);
+});
+
+test("detects newly disabled ESLint security rules, not enabled rules or other files", () => {
+  const rules = ['+"security/detect-eval-with-expression": ["off"],', '+"no-unsanitized/method": 2,'];
+  assert.deepEqual(analyzeTestWeakness(makeDiff("eslint.config.js", rules)).map(({ kind }) => kind), ["weakened-security-rule"]);
+  assert.deepEqual(analyzeTestWeakness(makeDiff("src/rule-data.js", rules)), []);
+});

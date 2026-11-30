@@ -88,6 +88,13 @@ The token itself is never written to the config: the generated entry references
 
 ## MCP tools
 
+The default `compact` profile lists and accepts six tools: `check`,
+`review`, `scan`, `test_guard`, `boundaries`, and `flight_prove`. Start the
+server with `--mcp-profile=full` for the larger catalog described below.
+The setting applies to both stdio and Streamable HTTP and does not enable
+write access. Consult `tools/list` on the running server for the complete
+catalog and argument schemas available in its profile.
+
 | Tool | Purpose | Required arguments |
 | --- | --- | --- |
 | `review` | Review a git diff or supplied patch | none (git mode by default) |
@@ -96,6 +103,15 @@ The token itself is never written to the config: the generated entry references
 | `docgen` | Generate doc comments for files | `files: string[]` |
 | `custom` | Free-form request with optional diff | `instruction: string` |
 | `scan` | Offline secret scan, no model call | none (git mode by default) |
+
+Use `check` first for a single offline, read-only verdict on the current change.
+It runs the complete preflight gate and returns only pass/fail/skip summaries,
+an explicit `complete` flag, and a safe next command. It does not expose finding
+details, source excerpts, paths, or secret values. A failed check is a policy
+verdict (`_meta.exitCode: 1`), not an MCP transport error; `incomplete` means
+one or more checks could not run and must never be treated as a pass. Use
+`review` for explanatory model-backed analysis after the gate, or an individual
+tool when you specifically need its result schema.
 
 Flight tools: `flight_start` (name), `flight_exec` (command array, optional timeout), `flight_note` (text), `flight_checkpoint` (optional label), `flight_status`, `flight_grep` (text, optional id/bundle/limit/kind), `flight_list` (optional limit), `flight_show` (optional id/bundle/kind/last), `flight_verify` (optional id/all), `flight_end`, `flight_replay` (optional to/path), `flight_bisect` (command array, optional timeout), `flight_diff` (optional from/to/bundle), `flight_prove` (claim and command, optional id/timeout), `flight_compare` (two ids or bundles), `flight_html` (optional id/bundle), `flight_summary` (optional id/bundle), `flight_stats`, `flight_prune` (optional keep/older_than_days/dry_run), `flight_delete` (id, optional dry_run), `flight_restore` (label/commit, optional id/force/dry_run), `flight_export` (optional output/key/bundle), `flight_verify_bundle` (file, optional key). They are write tools except status/show/verify/diff/compare/html/stats/verify_bundle and require `--allow-write`.
 
@@ -463,13 +479,25 @@ oc-pilot review --base origin/main --fail-on warning --github
 For GitHub Code Scanning, produce a SARIF 2.1.0 report and upload it:
 
 ```yaml
-- run: oc-pilot scan --base origin/${{ github.base_ref }} --format sarif -o oc-pilot.sarif
+- name: Run the offline quality gate
+  shell: bash
+  env:
+    BASE_REF: ${{ github.base_ref }}
+  run: oc-pilot check preflight --base "origin/$BASE_REF" --format sarif -o oc-pilot.sarif
 - uses: github/codeql-action/upload-sarif@v3
+  if: ${{ !cancelled() && hashFiles('oc-pilot.sarif') != '' }}
   with:
     sarif_file: oc-pilot.sarif
 ```
 
-`--format sarif` is supported by `scan` and `review`. Rules are stable ids:
+Use this in a PR job with `security-events: write`, Code Scanning enabled, and
+the base ref fetched. The upload step can run after a failed gate; it does not
+turn a failing gate green. Preflight SARIF exports offline findings only, not
+optional model-based invariants. It includes file/line annotations when known,
+omits snippets and evidence, and keeps the same gate thresholds and exit codes.
+
+`--format sarif` is also supported by `scan`, `review`, `sast`, `authz`, and
+`replay`. Scan and review use these stable rule IDs:
 `oc-pilot/secret` (secrets, error), `oc-pilot/critical` (error),
 `oc-pilot/warning` (warning; style findings are `note`). Secret previews stay
 redacted in the report.
@@ -497,6 +525,59 @@ untracked files under `.git/oc-pilot/snapshots/`. The patch is still reverted
 when tests fail. Restore a snapshot with `oc-pilot restore` (or
 `oc-pilot restore --list` to pick one). Snapshots never enter commits;
 `--no-snapshot` skips the safety copy.
+
+## Check staged npm dependencies against the public registry
+
+```sh
+oc-pilot security deps --registry-check --json
+```
+
+This opt-in check compares staged `package.json`, `package-lock.json` and
+`npm-shrinkwrap.json` (npm lockfile v2/v3) with `HEAD`. It queries the public npm
+registry for changed dependency names and checks exact versions where available.
+It does not install packages, run scripts, or send manifest contents. Ordinary
+preflight remains offline.
+
+Only run it where disclosure of package names to `registry.npmjs.org` is
+acceptable. Use `--ignore name,other-name` for private unscoped names. Scoped
+names are skipped unless `--include-scoped` is set; local and non-public lockfile
+entries are outside the check's scope. This is not a validation of private
+registries or arbitrary semver ranges.
+
+Exit codes: `0` no blocking findings, `1` package or exact version not found,
+`2` verification could not complete. A package created less than seven days ago
+is flagged for manual review, not treated as malicious or blocked by age alone.
+
+## Test resilience locally with Butterfly
+
+Run your tests once normally, then run them with a reproducible fault scenario:
+
+```sh
+npx oc-pilot chaos butterfly --command "npm test" --seed 7 --fail-rate 0 --latency-rate 0 --fs-fail-rate 0 --broken-json-rate 1
+```
+
+For a missing-configuration scenario, use `--unset-env OPTIONAL_API_URL,FEATURE_FLAG`.
+Those variables are removed from the entire child command's environment, not from
+your shell. Set all fault rates to `0` to isolate the missing-configuration scenario.
+Fetch and filesystem faults are scoped to application code via `--scope` (default `src/`).
+The report shows the injected fault counts and test outcome. Run only trusted test
+commands against local or disposable dependencies: Butterfly is not a sandbox and
+unintercepted requests can still reach their destinations.
+
+## Prepare a local sharing preview with Blindfold
+
+```sh
+npx oc-pilot lab blindfold --file src/example.ts --privacy-preview
+```
+
+This mode never calls a model. It replaces identifiers and string and numeric
+literals, strips comments, and emits no original filename or reverse mapping.
+It handles a conservative subset of JS/TS and rejects unsupported constructs
+such as template literals and ambiguous slash syntax. The output is a review
+fragment, not executable code or an AST-level anonymization guarantee: control
+flow and other structural details remain visible. Review it before sharing, and
+do not upload it if structural details are confidential. The legacy model mode
+and `--dry-run` are not privacy exports; they can retain literal content.
 
 ## Git hooks
 
@@ -591,7 +672,7 @@ opencode engine is never cached. Cache hits are reported in `meta.cache`
 
 ```sh
 oc-pilot cache              # stats: entries, size, expired
-oc-pilot cache --prune      # drop expired entries
+oc-pilot cache prune        # drop expired entries and trim to 50 MiB (--prune also works)
 oc-pilot cache --clear      # drop everything
 ```
 
@@ -611,3 +692,37 @@ expired entries.
 - **Russian UI messages** — the CLI UI is Russian; model output language is
   controlled by `--lang` / `lang` (default `en`). MCP results are JSON, so this
   does not affect agent parsing.
+## Temporary-code expiry in CI
+
+Place `// @expires YYYY-MM-DD` on its own line above temporary code, then add
+`npx oc-pilot lab apoptosis check` to CI. The check reads committed text files
+in `HEAD`, not staged, unstaged, or untracked changes. It recognizes standalone
+marker lines beginning with `//`, `#`, `/*`, or `*`; it is not a language parser.
+The marked date is the final allowed day in UTC. The command exits 1 for an
+expired or invalid date, and 2 if it cannot check the commit. Use `--json` for
+file, line, and reason. It never edits code or runs project tests.
+# Local log metrics
+
+`oc-pilot metrics --logs ./logs --json` reads a UTF-8 log file or recursively scans a log directory (`.log`, `.jsonl`, `.ndjson`, `.txt`). It returns `error_count`, `warn_count`, `info_count`, `debug_count`, and `other_count`, counts by approved exception type, and `durations_ms` with sample count, nearest-rank p50/p95, and maximum. Missing duration samples produce `null` percentiles and maximum. This summarizes recorded timings; it does not benchmark the application.
+
+To make the same aggregates available over MCP, the operator starts `oc-pilot mcp --read-only --metrics-logs ./logs`. The path is relative to the server's `--cwd` unless absolute. Configure only a trusted local log source and ensure its parent directories cannot be redirected by untrusted users. The tool is hidden unless configured, works in both MCP profiles and transports, takes no arguments (`{}`), and uses only built-in exception labels. Existing HTTP access controls still apply. Give access only to clients allowed to see the aggregates, which can reveal workload and failure rates even without raw logs.
+
+JSONL records can use `level` or `severity`, `exception.type`, `error.type`, `err.name`, or `exception_type`, and explicit millisecond fields such as `duration_ms` or `elapsed_ms`. Text records can use a leading severity, e.g. `ERROR TypeError: message` or `INFO duration_ms=42`. Unknown exception labels are counted as `other`; use `--exception-types AppError,DatabaseTimeout` to approve additional labels. Messages, stack traces, paths, and individual timing samples are not returned. The scan is bounded (8 MiB total, 100,000 nonblank lines, 1,024 entries, eight directory levels); an unreadable source or exceeded limit returns exit 2 rather than partial totals.
+
+## SAST evaluation with BenchProctor
+
+The repository does not claim a measured false-positive rate for its SAST
+rules. To measure one, use the upstream Apache-2.0
+[BenchProctor](https://github.com/BenchProctor/BenchProctor) release and scorer
+locally; do not add its corpus or answer keys to the application package. Pin a
+release and record its exact tag, language, generation folder, and scorer
+arguments with the result. Generate oc-pilot SARIF for the same cases, then run
+the matching upstream `score_sarif.py` against the answer key. First confirm the
+scorer can match oc-pilot rule IDs to CWE categories; if it cannot, report the
+compatibility gap rather than switching to filename matching, which can inflate
+recall by flagging unrelated files. Report true-positive rate and false-positive
+rate separately, both category-averaged and flat, plus the Youden J score.
+Review mismatches before treating them as false positives or negatives: the
+corpus is synthetic and is a regression floor, not a substitute for security
+review of production code. Results are not comparable across different corpus
+releases, language scopes, or matching modes.

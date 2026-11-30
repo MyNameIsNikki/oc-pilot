@@ -1,185 +1,31 @@
 #!/usr/bin/env node
-import { runCache } from "./commands/cache.js";
-import { runDay } from "./commands/day.js";
-import { runDeps } from "./commands/deps.js";
-import { runEcosystemVerify } from "./commands/ecosystem-verify.js";
-import { runEnvSync } from "./commands/env-sync.js";
-import { runMockLeak } from "./commands/mock-leak.js";
-import { runCoverage } from "./commands/coverage.js";
-import { runPack } from "./commands/pack.js";
-import { runZoomSymbol } from "./commands/zoom-symbol.js";
-import { runContractDrift } from "./commands/contract-drift.js";
-import { runAntiRegression } from "./commands/anti-regression.js";
-import { runBoundaries } from "./commands/boundaries.js";
-import { runTestPlan } from "./commands/test-plan.js";
-import { runCompliance } from "./commands/compliance.js";
-import { runBrag } from "./commands/brag.js";
-import { runBattleCommand } from "./commands/battle.js";
-import { runCleanup } from "./commands/cleanup.js";
-import { runArchDiff } from "./commands/arch-diff.js";
-import { runRoast } from "./commands/roast.js";
-import { runCinema } from "./commands/cinema.js";
-import { runBounty } from "./commands/bounty.js";
-import { runAutopsy } from "./commands/autopsy.js";
-import { runEcho } from "./commands/echo.js";
-import { runInvariants } from "./commands/invariants.js";
-import { runImpact } from "./commands/impact.js";
-import { runExplain } from "./commands/explain.js";
-import { runStats } from "./commands/stats.js";
-import { runCommit } from "./commands/commit.js";
-import { runCustom } from "./commands/custom.js";
-import { runDoctor } from "./commands/doctor.js";
-import { runInstallHook } from "./commands/install-hook.js";
-import { runPreflight } from "./commands/preflight.js";
-import { runReceipt } from "./commands/receipt.js";
-import { runReady } from "./commands/ready.js";
-import { runRestore } from "./commands/restore.js";
-import { runDocgen } from "./commands/docgen.js";
-import { runFix } from "./commands/fix.js";
-import { runInit } from "./commands/init.js";
-import { runReplay } from "./commands/replay.js";
-import { runReview } from "./commands/review.js";
-import { runReviewers } from "./commands/reviewers.js";
-import { runSlop } from "./commands/slop.js";
-import { runScan } from "./commands/scan.js";
-import { runSetup } from "./commands/setup.js";
-import { runTestFix } from "./commands/test-fix.js";
-import { runTestGen } from "./commands/test-gen.js";
-import { runTestGuard } from "./commands/test-guard.js";
-import { runFlaky } from "./commands/flaky.js";
-import { runMutate } from "./commands/mutate.js";
-import { runFuzzCommand } from "./commands/fuzz.js";
-import { runBankruptcy } from "./commands/bankruptcy.js";
-import { runQuery } from "./commands/query.js";
-import { runSandboxCommand } from "./commands/sandbox.js";
-import { runHivemind } from "./commands/hivemind.js";
-import { runHoneypot } from "./commands/honeypot.js";
-import { runAlienDna } from "./commands/alien-dna.js";
-import { runHyperChamberCommand } from "./commands/hyper-chamber.js";
-import { runButterflyCommand } from "./commands/butterfly.js";
-import { runBlindfold } from "./commands/blindfold.js";
-import { runSkepticCommand } from "./commands/skeptic.js";
-import { runAntibody } from "./commands/antibody.js";
-import { runPolygraph } from "./commands/polygraph.js";
-import { runPassport } from "./commands/passport.js";
-import { runOracleCommand } from "./commands/oracle.js";
-import { runVaccine } from "./commands/vaccine.js";
-import { runMitosis } from "./commands/mitosis.js";
-import { runIntent } from "./commands/intent.js";
-import { runScalpel } from "./commands/scalpel.js";
-import { runMayday } from "./commands/mayday.js";
-import { runClairvoyant } from "./commands/clairvoyant.js";
-import { runHemorrhageCommand } from "./commands/hemorrhage.js";
-import { runCuckooCommand } from "./commands/cuckoo.js";
-import { runChronos } from "./commands/chronos.js";
-import { runDemo } from "./commands/demo.js";
-import { runFlight } from "./commands/flight.js";
-import { runBeacon } from "./commands/beacon.js";
-import { runQuarantine } from "./commands/quarantine.js";
-import { runMirageCommand } from "./commands/mirage.js";
-import { runWarden } from "./commands/warden.js";
-import { runTribunal } from "./commands/tribunal.js";
-import { runApoptosis } from "./commands/apoptosis.js";
-import { runInjection } from "./commands/injection.js";
-import { runSast } from "./commands/sast.js";
-import { runAuthz } from "./commands/authz.js";
+import { COMMAND_GROUPS, getCommandGroup, getGroupCommand, legacyLabNotice, renderGroupHelp, type CommandGroup } from "./command-groups.js";
+import { getCommandLoader } from "./command-registry.js";
 import { PilotError, toPilotError } from "./core/errors.js";
 import { log } from "./core/log.js";
 import { COMMON_HELP } from "./core/options.js";
-import { runMcp } from "./mcp.js";
 import { VERSION } from "./version.js";
 
-type Handler = (args: string[]) => Promise<number> | number;
+const HELP = `oc-pilot ${VERSION} — контроль качества кода от ИИ-агентов
 
-const HANDLERS: Record<string, Handler> = {
-  review: runReview,
-  reviewers: runReviewers,
-  "test-fix": runTestFix,
-  "test-gen": runTestGen,
-  "test-guard": runTestGuard,
-  flaky: runFlaky,
-  mutate: runMutate,
-  fuzz: runFuzzCommand,
-  bankruptcy: runBankruptcy,
-  query: runQuery,
-  sandbox: runSandboxCommand,
-  hivemind: runHivemind,
-  honeypot: runHoneypot,
-  "alien-dna": runAlienDna,
-  "hyper-chamber": runHyperChamberCommand,
-  butterfly: runButterflyCommand,
-  blindfold: runBlindfold,
-  skeptic: runSkepticCommand,
-  antibody: runAntibody,
-  polygraph: runPolygraph,
-  passport: runPassport,
-  oracle: runOracleCommand,
-  vaccine: runVaccine,
-  mitosis: runMitosis,
-  intent: runIntent,
-  scalpel: runScalpel,
-  mayday: runMayday,
-  clairvoyant: runClairvoyant,
-  hemorrhage: runHemorrhageCommand,
-  cuckoo: runCuckooCommand,
-  chronos: runChronos,
-  flight: runFlight,
-  beacon: runBeacon,
-  quarantine: runQuarantine,
-  mirage: runMirageCommand,
-  warden: runWarden,
-  tribunal: runTribunal,
-  apoptosis: runApoptosis,
-  injection: runInjection,
-  sast: runSast,
-  authz: runAuthz,
-  fix: runFix,
-  docgen: runDocgen,
-  custom: runCustom,
-  scan: runScan,
-  deps: runDeps,
-  "ecosystem-verify": runEcosystemVerify,
-  "env-sync": runEnvSync,
-  "mock-leak": runMockLeak,
-  coverage: runCoverage,
-  pack: runPack,
-  "zoom-symbol": runZoomSymbol,
-  "contract-drift": runContractDrift,
-  "anti-regression": runAntiRegression,
-  boundaries: runBoundaries,
-  "test-plan": runTestPlan,
-  compliance: runCompliance,
-  brag: runBrag,
-  battle: runBattleCommand,
-  cleanup: runCleanup,
-  "arch-diff": runArchDiff,
-  roast: runRoast,
-  cinema: runCinema,
-  bounty: runBounty,
-  autopsy: runAutopsy,
-  echo: runEcho,
-  invariants: runInvariants,
-  preflight: runPreflight,
-  receipt: runReceipt,
-  ready: runReady,
-  commit: runCommit,
-  "install-hook": runInstallHook,
-  restore: runRestore,
-  cache: runCache,
-  stats: runStats,
-  day: runDay,
-  impact: runImpact,
-  explain: runExplain,
-  replay: runReplay,
-  slop: runSlop,
-  setup: runSetup,
-  doctor: runDoctor,
-  mcp: runMcp,
-  demo: runDemo,
-  init: runInit,
-};
+Использование: oc-pilot <группа> <подкоманда> [опции]
 
-const HELP = `oc-pilot ${VERSION} — AI-ревью, разбор тестов и документация для агентов
+Группы команд:
+${Object.entries(COMMAND_GROUPS).map(([name, group]) => `  ${name.padEnd(10)}${group.description}`).join("\n")}
+
+Примеры:
+  oc-pilot check preflight --staged
+  oc-pilot security scan --staged
+  oc-pilot mcp doctor
+  oc-pilot demo
+
+Справка: oc-pilot help <группа> [подкоманда]
+Экспериментальные и специализированные команды: oc-pilot lab --help
+Все команды и прежние имена: oc-pilot help all
+Версия: oc-pilot --version
+`;
+
+const FULL_HELP = `oc-pilot ${VERSION} — AI-ревью, разбор тестов и документация для агентов
 
 Использование:
   oc-pilot <команда> [опции]
@@ -187,6 +33,7 @@ const HELP = `oc-pilot ${VERSION} — AI-ревью, разбор тестов �
 Команды:
   review      Ревью git-diff: баги, уязвимости, идиомы языка
   demo        Демо за 20 секунд: полёт, чекпоинт и доказательство claim
+  metrics     Метрики по логам: уровни, типы исключений, длительности
   test-fix    Разбор падения тестов и минимальный фикс
   test-gen    Сгенерировать тесты на изменённый код и оставить только зелёные
   test-guard  Найти ослабление тестов: skip, удалённые проверки, матчеры
@@ -372,9 +219,21 @@ ${COMMON_HELP}
 async function main(argv: string[]): Promise<number> {
   const command = argv[0];
 
-  if (!command || command === "--help" || command === "-h" || command === "help") {
-    if (command === "help" && argv[1] && HANDLERS[argv[1]]) {
-      return HANDLERS[argv[1]]!(["--help"]);
+  if (!command) return (await import("./commands/hygiene.js")).runHygiene();
+
+  if (command === "--help" || command === "-h" || command === "help") {
+    if (command === "help" && argv[1] === "all") {
+      process.stdout.write(FULL_HELP);
+      return 0;
+    }
+    const groupName = command === "help" ? argv[1] : undefined;
+    const group = groupName ? getCommandGroup(groupName) : undefined;
+    if (groupName && group && (!group.direct || argv[2])) {
+      return runGroup(groupName, group, argv[2] ? [argv[2], "--help"] : []);
+    }
+    const load = command === "help" && argv[1] ? getCommandLoader(argv[1]) : undefined;
+    if (load) {
+      return (await load())(["--help"]);
     }
     process.stdout.write(HELP);
     return 0;
@@ -385,8 +244,11 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
-  const handler = HANDLERS[command];
-  if (!handler) {
+  const group = getCommandGroup(command);
+  if (group) return runGroup(command, group, argv.slice(1));
+
+  const load = getCommandLoader(command);
+  if (!load) {
     if (command.startsWith("-")) {
       throw new PilotError(`Неизвестная глобальная опция: ${command}`, {
         hint: "Сначала укажите команду, например: oc-pilot review --help",
@@ -399,7 +261,25 @@ async function main(argv: string[]): Promise<number> {
     });
   }
 
-  return handler(argv.slice(1));
+  const notice = legacyLabNotice(command,
+    Boolean(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && !process.env.CI));
+  if (notice) process.stderr.write(notice);
+  return (await load())(argv.slice(1));
+}
+
+async function runGroup(name: string, group: CommandGroup, args: string[]): Promise<number> {
+  const [subcommand] = args;
+  const target = subcommand ? getGroupCommand(group, subcommand) : undefined;
+  if (target) return (await getCommandLoader(target)!())(args.slice(1));
+  if (subcommand === "help" || (!group.direct && (!subcommand || subcommand === "--help" || subcommand === "-h"))) {
+    process.stdout.write(renderGroupHelp(name, group));
+    return 0;
+  }
+  if (group.direct) return (await getCommandLoader(group.direct)!())(args);
+  throw new PilotError(`Неизвестная команда: ${name} ${subcommand}`, {
+    hint: `Доступные подкоманды: oc-pilot help ${name}`,
+    exitCode: 2,
+  });
 }
 
 process.stdout.on("error", (error: NodeJS.ErrnoException) => {

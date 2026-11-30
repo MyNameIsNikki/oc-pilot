@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -9,11 +9,14 @@ import { createServer } from "node:http";
 
 import {
   cacheKey,
+  CACHE_MAX_AGE_MS,
+  CACHE_MAX_BYTES,
   cacheRoot,
   cacheStats,
   cachedRunOpenAi,
   clearCache,
   pruneCache,
+  pruneCacheWithStats,
 } from "./cache.js";
 
 function makeRepo(prefix: string): string {
@@ -173,6 +176,82 @@ test("cacheStats returns undefined when the cache directory does not exist", () 
   const dir = makeRepo("oc-pilot-cache-empty-");
   try {
     assert.equal(cacheStats(dir), undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("cache writes prune by age and evict the least recently used entry", async () => {
+  const dir = makeRepo("oc-pilot-cache-retention-");
+  const { server, url, requests } = await startLoopback();
+  try {
+    const root = cacheRoot(dir)!;
+    mkdirSync(root, { recursive: true });
+    const options = { systemPrompt: "sys", model: "test-model", baseUrl: url,
+      timeoutMs: 30_000, cwd: dir, ttlSeconds: 30 * 86_400 };
+    const now = Date.now();
+    const payload = "x".repeat(CACHE_MAX_BYTES / 2);
+    function seed(input: string, text: string, createdAt: number, mtime: number): string {
+      const path = join(root, `${cacheKey({ ...options, input })}.json`);
+      writeFileSync(path, JSON.stringify({ version: 1, createdAt, expiresAt: now + CACHE_MAX_AGE_MS, text }));
+      utimesSync(path, mtime / 1000, mtime / 1000);
+      return path;
+    }
+    const hot = seed("hot", payload, now, now - 10_000);
+    const cold = seed("cold", payload, now, now - 5_000);
+    const stale = seed("old", "stale", now - CACHE_MAX_AGE_MS - 1, now);
+    assert.equal((await cachedRunOpenAi({ ...options, input: "hot" })).cached, true);
+    assert.ok(statSync(hot).mtimeMs > statSync(cold).mtimeMs);
+    await cachedRunOpenAi({ ...options, input: "new" });
+    assert.equal(requests(), 1);
+    assert.ok(existsSync(hot));
+    assert.ok(!existsSync(cold));
+    assert.ok(!existsSync(stale));
+    assert.ok(cacheStats(dir)!.bytes <= CACHE_MAX_BYTES);
+    const newFile = join(root, `${cacheKey({ ...options, input: "new" })}.json`);
+    const { createdAt, expiresAt } = JSON.parse(readFileSync(newFile, "utf8"));
+    assert.equal(expiresAt - createdAt, CACHE_MAX_AGE_MS);
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("cache prune reports removed bytes and does not touch unrelated files or directories", () => {
+  const dir = makeRepo("oc-pilot-cache-owned-");
+  try {
+    const root = cacheRoot(dir)!;
+    mkdirSync(root, { recursive: true });
+    const corrupt = join(root, `${"a".repeat(64)}.json`);
+    const foreign = join(root, "foreign.json");
+    const folder = join(root, `${"b".repeat(64)}.json`);
+    mkdirSync(folder);
+    writeFileSync(corrupt, "bad");
+    writeFileSync(foreign, "keep");
+    assert.deepEqual(cacheStats(dir), { entries: 1, bytes: 3, expired: 1 });
+    assert.deepEqual(pruneCacheWithStats(dir), { removed: 1, freedBytes: 3 });
+    assert.equal(clearCache(dir), 0);
+    assert.ok(existsSync(folder));
+    assert.equal(readFileSync(foreign, "utf8"), "keep");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("cache maintenance ignores a linked cache directory", () => {
+  const dir = makeRepo("oc-pilot-cache-linked-");
+  try {
+    const root = cacheRoot(dir)!;
+    const outside = join(dir, "outside");
+    mkdirSync(outside);
+    mkdirSync(join(root, ".."), { recursive: true });
+    symlinkSync(outside, root, process.platform === "win32" ? "junction" : "dir");
+    const foreign = join(outside, `${"c".repeat(64)}.json`);
+    writeFileSync(foreign, "keep");
+    assert.equal(cacheStats(dir), undefined);
+    assert.deepEqual(pruneCacheWithStats(dir), { removed: 0, freedBytes: 0 });
+    assert.equal(clearCache(dir), 0);
+    assert.equal(readFileSync(foreign, "utf8"), "keep");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

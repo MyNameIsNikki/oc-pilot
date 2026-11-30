@@ -81,7 +81,8 @@ function buildCtx(url: string) {
       timeoutSeconds: 30,
       repoContext: false,
     },
-    flags: { cwd: process.cwd(), json: false, dryRun: false, verbose: false, strict: false, github: false },
+    // These tests assert HTTP request counts; a reused loopback port can hit an old cache entry.
+    flags: { cwd: process.cwd(), json: false, dryRun: false, verbose: false, strict: false, github: false, noCache: true },
   };
 }
 

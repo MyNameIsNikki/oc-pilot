@@ -12,7 +12,7 @@ derived from the actual diff, in the repository's own style.
 ## Setup
 
 ```bash
-npm i -g https://github.com/MyNameIsNikki/oc-pilot/archive/refs/tags/v0.160.0.tar.gz
+npm i -g oc-pilot@0.160.0
 ```
 
 ## Workflow

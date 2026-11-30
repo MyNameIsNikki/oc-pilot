@@ -8,6 +8,7 @@ import {
   buildPreflightReport,
   scopeDependencyIssues,
   type PreflightCheckId,
+  type PreflightInput,
   type PreflightReport,
 } from "./preflight.js";
 import { scanSource, type SastFinding, type SastSeverity } from "./sast.js";
@@ -39,6 +40,14 @@ export function collectPreflight(
   data: DiffData,
   options: CollectPreflightOptions = {},
 ): PreflightReport {
+  return buildPreflightReport(collectPreflightInput(cwd, data, options));
+}
+
+export function collectPreflightInput(
+  cwd: string,
+  data: DiffData,
+  options: CollectPreflightOptions,
+): PreflightInput {
   const disabled = options.disabled ?? [];
 
   let deps: { audit: ReturnType<typeof auditDependencies>; issues: ReturnType<typeof scopeDependencyIssues> } | null = null;
@@ -120,7 +129,7 @@ export function collectPreflight(
     }
   }
 
-  return buildPreflightReport({
+  return {
     diff: { source: data.source, stats: data.stats },
     secrets: disabled.includes("secrets") ? null : data.findings,
     sast,
@@ -139,5 +148,5 @@ export function collectPreflight(
     sastGate: options.sastGate,
     authzGate: options.authzGate,
     maxSlopDelta: options.maxSlopDelta,
-  });
+  };
 }

@@ -10,6 +10,11 @@ npm run check
 npm test
 ```
 
+`npm run build` builds the CLI and MCP entrypoints in `dist/`. Git checkouts and
+GitHub source archives do not provide prebuilt binaries. For a local install,
+build and run `npm pack`, then install the generated tarball. For a prebuilt
+install, use the npm registry (`npm install -g oc-pilot`).
+
 Requirements: Node.js 22+, Git, and OpenCode 2.x for live model calls. The test suite uses a fake `opencode` executable and does not need credentials.
 
 ## Pull requests

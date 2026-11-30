@@ -16,10 +16,11 @@ const OPTIONS: OptionSpec = withCommon({
   "fs-fail-rate": { type: "string" },
   timeout: { type: "string" },
   scope: { type: "string" },
+  "unset-env": { type: "string" },
 });
 
 const HELP = `Использование:
-  oc-pilot butterfly [опции]
+  oc-pilot chaos butterfly [опции]
 
 Запускает тестовую команду под локальным chaos engineering:
 fetch иногда получает HTTP 500, задержку или битый JSON, а fs — EIO.
@@ -28,6 +29,7 @@ fetch иногда получает HTTP 500, задержку или битый
 Если тесты падают, значит код не обработал сбой: нужны try/catch,
 таймауты и fallback. Это не ОС-песочница и не сетевой прокси;
 DB-драйверы патчатся best-effort.
+Опция --unset-env удаляет выбранные переменные из окружения всей дочерней команды.
 
 Опции:
       --command <cmd>          команда тестов (иначе testCommand или автоопределение)
@@ -39,13 +41,14 @@ DB-драйверы патчатся best-effort.
       --fs-fail-rate <0.05>    доля ошибок fs
       --timeout <120s>         таймаут тестов
       --scope <src/,app/>      где применять инъекции (по умолчанию src/)
+      --unset-env <VAR,VAR>    переменные, отсутствующие при запуске команды
 ${COMMON_HELP}
 
 Примеры:
-  oc-pilot butterfly
-  oc-pilot butterfly --command "npm test" --seed 7
-  oc-pilot butterfly --fail-rate 0.2 --latency-rate 0.1 --json
-  oc-pilot butterfly --command "node --test" --scope src/,lib/`;
+  oc-pilot chaos butterfly
+  oc-pilot chaos butterfly --command "npm test" --seed 7
+  oc-pilot chaos butterfly --fail-rate 0.2 --latency-rate 0.1 --json
+  oc-pilot chaos butterfly --command "node --test" --scope src/,lib/ --unset-env OPTIONAL_URL`;
 
 function parseRate(raw: string | undefined, flag: string): number | undefined {
   if (raw === undefined || raw.trim() === "") return undefined;
@@ -126,6 +129,7 @@ export async function runButterflyCommand(argv: string[]): Promise<number> {
     fsFailRate: parseRate(asString(values, "fs-fail-rate"), "fs-fail-rate"),
     timeoutMs: parseDuration(asString(values, "timeout")),
     scope,
+    unsetEnv: asString(values, "unset-env")?.split(",").map((name) => name.trim()),
   });
 
   const wrote = ctx.flags.json

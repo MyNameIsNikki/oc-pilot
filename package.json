@@ -39,11 +39,12 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/clean-test-output.mjs dist",
+    "build:test": "node scripts/clean-test-output.mjs .test-dist && tsc -p tsconfig.test.json",
     "dev": "npm run build && node dist/cli.js",
     "mcp": "node dist/mcp.js",
-    "test": "npm run build && node --test \"dist/**/*.test.js\"",
-    "test:coverage": "npm run build && node --test --experimental-test-coverage \"dist/**/*.test.js\"",
+    "test": "npm run build && npm run build:test && node --test --test-concurrency=8 \".test-dist/**/*.test.js\"",
+    "test:coverage": "npm run build && npm run build:test && node --test --test-concurrency=8 --experimental-test-coverage \".test-dist/**/*.test.js\"",
     "check": "tsc -p tsconfig.json --noEmit",
     "prompt:export": "npm run build && node scripts/export-prompt.mjs",
     "prepublishOnly": "npm test"

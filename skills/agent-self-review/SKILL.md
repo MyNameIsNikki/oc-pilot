@@ -12,7 +12,7 @@ diff reviewed by a second model, blocking findings fixed, exit code checked.
 ## Setup
 
 ```bash
-npm i -g https://github.com/MyNameIsNikki/oc-pilot/archive/refs/tags/v0.160.0.tar.gz
+npm i -g oc-pilot@0.160.0
 oc-pilot --version   # requires 0.11+
 ```
 

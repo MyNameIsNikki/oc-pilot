@@ -3,8 +3,6 @@ import {
   auditFlights,
   addFlightNote,
   bisectFlight,
-  compareFlights,
-  compareFlightShows,
   createCheckpoint,
   diffFlight,
   diffFlightBundle,
@@ -12,14 +10,11 @@ import {
   endFlight,
   execInFlight,
   exportFlight,
-  flightShowFromBundle,
   flightStats,
   flightStatus,
-  filterFlightEvents,
   generateFlightKey,
   grepFlightBundle,
   grepFlights,
-  listFlights,
   loadFlightBundle,
   pruneFlights,
   proveClaim,
@@ -57,6 +52,13 @@ import {
   verifyFlightBundle,
   verifyFlightEvents,
 } from "../core/flight.js";
+import {
+  compareFlightSources,
+  inspectFlight,
+  isFlightBundleIntact,
+  listRecentFlights,
+  selectFlightEvents,
+} from "../core/flight/inspection.js";
 import { writeOutput, writeSecretOutput } from "../core/io.js";
 import { log } from "../core/log.js";
 import {
@@ -318,14 +320,12 @@ export function runFlight(argv: string[]): number {
     flightOutput(json ? JSON.stringify(result, null, 2) : renderFlightGrep(result));
     log.success(`Найдено совпадений: ${result.matches.length}.`);
     if (!bundlePath) return 0;
-    const bundleCheck = verifyFlightBundle(bundlePath);
-    return bundleCheck.digestOk && bundleCheck.chainOk ? 0 : 2;
+    return isFlightBundleIntact(bundlePath) ? 0 : 2;
   }
 
   if (action === "list") {
     const limit = optionalNonNegativeInteger(values, "limit", "--limit");
-    const all = listFlights(ctx.cwd);
-    const flights = limit === undefined ? all : all.slice(0, limit);
+    const flights = listRecentFlights(ctx.cwd, limit);
     flightOutput(
       json ? JSON.stringify({ flights }, null, 2) : renderFlightList(flights),
     );
@@ -334,24 +334,17 @@ export function runFlight(argv: string[]): number {
 
   if (action === "show") {
     const bundlePath = asString(values, "bundle");
-    const show = bundlePath
-      ? flightShowFromBundle(loadFlightBundle(bundlePath))
-      : showFlight(ctx.cwd, asString(values, "id") ?? positionals[1]);
+    const show = inspectFlight(ctx.cwd, asString(values, "id") ?? positionals[1], bundlePath);
     const kind = asString(values, "kind");
     const last = optionalNonNegativeInteger(values, "last", "--last");
-    const events =
-      kind === undefined && last === undefined
-        ? show.events
-        : filterFlightEvents(show.events, kind, last);
-    const filtered = { ...show, events };
+    const { show: filtered, totalEvents } = selectFlightEvents(show, kind, last);
     flightOutput(
       json
-        ? JSON.stringify({ ...filtered, totalEvents: show.events.length }, null, 2)
+        ? JSON.stringify({ ...filtered, totalEvents }, null, 2)
         : renderFlightShow(filtered),
     );
     if (bundlePath) {
-      const check = verifyFlightBundle(bundlePath);
-      return check.digestOk && check.chainOk ? 0 : 2;
+      return isFlightBundleIntact(bundlePath) ? 0 : 2;
     }
     return show.verification.valid ? 0 : 2;
   }
@@ -451,8 +444,7 @@ export function runFlight(argv: string[]): number {
           ? JSON.stringify(bundleDiff, null, 2)
           : renderFlightBundleDiff(bundleDiff),
       );
-      const bundleCheck = verifyFlightBundle(bundlePath);
-      return bundleCheck.digestOk && bundleCheck.chainOk ? 0 : 2;
+      return isFlightBundleIntact(bundlePath) ? 0 : 2;
     }
     const result = diffFlight(
       ctx.cwd,
@@ -474,12 +466,8 @@ export function runFlight(argv: string[]): number {
         hint: "Используйте: oc-pilot flight compare <id-a> <id-b>.",
       });
     }
-    const result = asBoolean(values, "bundles")
-      ? compareFlightShows(
-          flightShowFromBundle(loadFlightBundle(first)),
-          flightShowFromBundle(loadFlightBundle(second)),
-        )
-      : compareFlights(ctx.cwd, first, second);
+    const bundles = asBoolean(values, "bundles");
+    const result = compareFlightSources(ctx.cwd, first, second, bundles);
     flightOutput(
       asBoolean(values, "html")
         ? renderFlightCompareHtml(result)
@@ -487,28 +475,20 @@ export function runFlight(argv: string[]): number {
           ? JSON.stringify(result, null, 2)
           : renderFlightCompare(result),
     );
-    const bundlesOk = asBoolean(values, "bundles")
-      ? [first, second].every((file) => {
-          const check = verifyFlightBundle(file);
-          return check.digestOk && check.chainOk;
-        })
-      : true;
+    const bundlesOk = !bundles || [first, second].every(isFlightBundleIntact);
     return result.a.valid && result.b.valid && bundlesOk ? 0 : 2;
   }
 
   if (action === "summary") {
     const bundlePath = asString(values, "bundle");
-    const show = bundlePath
-      ? flightShowFromBundle(loadFlightBundle(bundlePath))
-      : showFlight(ctx.cwd, asString(values, "id"));
+    const show = inspectFlight(ctx.cwd, asString(values, "id"), bundlePath);
     const markdown = renderFlightSummary(show);
     flightOutput(
       json ? JSON.stringify({ id: show.meta.id, markdown }, null, 2) : markdown,
     );
     log.success(`Сводка ${show.meta.id} записана.`);
     if (bundlePath) {
-      const check = verifyFlightBundle(bundlePath);
-      return check.digestOk && check.chainOk ? 0 : 2;
+      return isFlightBundleIntact(bundlePath) ? 0 : 2;
     }
     return show.verification.valid ? 0 : 2;
   }
@@ -524,8 +504,7 @@ export function runFlight(argv: string[]): number {
     );
     log.success(`HTML-отчёт ${result.meta.id} записан.`);
     if (bundlePath) {
-      const check = verifyFlightBundle(bundlePath);
-      return check.digestOk && check.chainOk ? 0 : 2;
+      return isFlightBundleIntact(bundlePath) ? 0 : 2;
     }
     return verifyFlightEvents(result.events).valid ? 0 : 2;
   }

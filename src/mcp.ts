@@ -9,6 +9,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./core/config.js";
 import { runGit } from "./core/git.js";
+import { collectMetrics } from "./core/metrics.js";
 import { SYSTEM_PROMPT_EN, SYSTEM_PROMPT_RU } from "./core/prompt.js";
 import { loadRules } from "./core/rules.js";
 import { loadSecretIgnore, scanDiff, scanText } from "./core/secrets.js";
@@ -1090,6 +1091,23 @@ const TOOLS = [
     },
   },
   {
+    name: "check",
+    description:
+      "Run the complete offline read-only quality gate for the current change. Use this first when asked whether a change is safe to commit. Accepts at most one change selector: staged, unstaged, base, diff, or include_untracked. Returns status pass, fail, or incomplete, compact check summaries, and one safe next command; never returns finding details, source excerpts, or secret values. A fail is a policy verdict, not a tool error. Incomplete means one or more checks could not run; do not treat it as pass.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        diff: { type: "string", description: "Unified diff text, not a path" },
+        base: { type: "string", description: "Compare committed HEAD with this base ref, e.g. origin/main" },
+        staged: { type: "boolean", description: "Check staged changes only" },
+        unstaged: { type: "boolean", description: "Check unstaged changes only" },
+        include_untracked: { type: "boolean", description: "Include untracked files when checking working changes" },
+      },
+    },
+  },
+  {
     name: "preflight",
     description:
       "One offline verdict before a commit: secrets, SAST, route authorization, dependency health scoped to the change, test weakening and the Slop Index delta. Uses git and local files only and never calls a model, so it is free and safe in read-only mode. A failed check returns status fail with exit code 1, not a tool error.",
@@ -2125,6 +2143,19 @@ const TOOLS = [
     },
   },
 ] as const;
+
+type McpProfile = "compact" | "full";
+
+const METRICS_TOOL = {
+  name: "metrics",
+  description: "Summarize operator-configured local logs. Takes no arguments. Returns level counts, counts by approved exception type, and count/p50/p95/max for recorded durations in milliseconds. Does not return log messages, stack traces, or paths.",
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+} as const;
+
+const COMPACT_TOOL_NAMES = new Set(["check", "review", "scan", "test_guard", "boundaries", "flight_prove"]);
+const COMPACT_TOOLS = TOOLS.filter((tool) => COMPACT_TOOL_NAMES.has(tool.name));
+const COMPACT_PROMPT_NAMES = new Set(["review-my-diff", "secure-change", "preflight-before-commit"]);
 
 const PROMPTS = [
   {
@@ -3924,6 +3955,58 @@ async function callPreflight(input: JsonObject, cwd: string): Promise<ToolResult
   }
 }
 
+async function callCheck(input: JsonObject, cwd: string): Promise<ToolResult> {
+  const selectors = [
+    stringArg(input, "diff") !== undefined,
+    stringArg(input, "base") !== undefined,
+    booleanArg(input, "staged"),
+    booleanArg(input, "unstaged"),
+  ].filter(Boolean).length;
+  if (selectors > 1) {
+    throw new ToolInputError("Choose one check scope: diff, base, staged, or unstaged. include_untracked may accompany staged or unstaged.");
+  }
+
+  const result = await callPreflight(input, cwd);
+  const report = result.structuredContent;
+  const checks = Array.isArray(report?.checks) ? report.checks : undefined;
+  if (!checks || !checks.every((item) => item && typeof item === "object")) {
+    return {
+      content: [{ type: "text", text: "Check incomplete: preflight did not return a structured report. Retry with `oc-pilot check preflight --json` and inspect the local CLI error." }],
+      structuredContent: {
+        status: "incomplete",
+        checks: [],
+        next: "oc-pilot check preflight --json",
+      },
+      isError: true,
+      _meta: { exitCode: 2, policyFailed: false },
+    };
+  }
+
+  const summaries = checks.map((item) => {
+    const check = item as JsonObject;
+    return {
+      id: typeof check.id === "string" ? check.id : "unknown",
+      status: check.status === "pass" || check.status === "fail" || check.status === "skip" ? check.status : "skip",
+      summary: check.status === "pass" ? "Passed" : check.status === "fail" ? "Blocking findings detected" : "Skipped or unavailable",
+    };
+  });
+  const failed = summaries.some((item) => item.status === "fail");
+  const incomplete = summaries.some((item) => item.status === "skip") || result.isError === true;
+  const status = failed ? "fail" : incomplete ? "incomplete" : "pass";
+  const next = failed
+    ? "Review the failed checks, then rerun `oc-pilot check preflight --staged`"
+    : incomplete
+      ? "Resolve unavailable checks, then rerun `oc-pilot check preflight --staged`"
+      : "No blocking findings; rerun `oc-pilot check preflight --staged` before committing staged changes";
+  const structuredContent = { status, complete: !incomplete, checks: summaries, next };
+  return {
+    content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
+    structuredContent,
+    isError: status === "incomplete",
+    _meta: { exitCode: status === "fail" ? 1 : status === "incomplete" ? 2 : 0, policyFailed: status === "fail" },
+  };
+}
+
 async function callHoneypot(input: JsonObject, cwd: string): Promise<ToolResult> {
   const action = stringArg(input, "action", true)!;
   const args = ["honeypot", action, "--json"];
@@ -4857,6 +4940,8 @@ async function dispatchTool(name: string, input: JsonObject, cwd: string, readOn
     }
   }
   switch (name) {
+    case "check":
+      return callCheck(input, cwd);
     case "review":
       return callReview(input, cwd);
     case "test_fix":
@@ -5744,7 +5829,7 @@ function promptBody(name: string, args: JsonObject): string {
   }
 }
 
-async function processMessage(message: JsonObject, cwd: string, readOnly: boolean): Promise<JsonObject | undefined> {
+async function processMessage(message: JsonObject, cwd: string, readOnly: boolean, profile: McpProfile, metricsLogs?: string): Promise<JsonObject | undefined> {
   const id = message.id;
   const method = message.method;
   const params = asObject(message.params);
@@ -5753,6 +5838,11 @@ async function processMessage(message: JsonObject, cwd: string, readOnly: boolea
     return rpcError(id ?? null, -32600, "Invalid Request: method must be a string");
   }
   if (method.startsWith("notifications/")) return undefined;
+
+  const catalog = profile === "full" ? TOOLS : COMPACT_TOOLS;
+  const tools = metricsLogs ? [...catalog, METRICS_TOOL] : catalog;
+  const prompts = profile === "full" ? PROMPTS : PROMPTS.filter((prompt) => COMPACT_PROMPT_NAMES.has(prompt.name));
+  const offlineTools = tools.filter((tool) => tool.name === "metrics" || OFFLINE_TOOLS.has(tool.name)).map((tool) => tool.name).join(", ");
 
   if (method === "logging/setLevel") {
     const level = params?.level;
@@ -5776,17 +5866,17 @@ async function processMessage(message: JsonObject, cwd: string, readOnly: boolea
       },
       serverInfo: { name: SERVER_NAME, version: VERSION },
       instructions:
-        `oc-pilot analyzes diffs and failing tests. Tools return JSON; secret values are redacted before model calls whenever possible. Prompts (prompts/list) wrap the common flows: review my diff, fix failing tests, pre-commit gate, security review, agent readiness, prove done. Read-only context is also exposed as resources (oc-pilot://config, oc-pilot://rules, oc-pilot://prompt/en|ru, oc-pilot://version) and resource templates (oc-pilot://diff/{mode}, oc-pilot://scan/{mode}, oc-pilot://file/{+path}). Offline tools (scan, stats, slop, sast, authz, preflight, ready, receipt_verify) never call a model and keep working even after the call budget is exhausted; oc-pilot://slop exposes the Slop Index report and the slop-check prompt frames the entropy question.${readOnly ? " This server is read-only: fix apply, commit apply, running new tests and clearing stats are disabled." : ""}`,
+        `oc-pilot checks code changes and returns JSON. Use tools/list and prompts/list for the workflows available in this profile. Read-only context is available through resources and resource templates. Offline tools (${offlineTools}) do not use the model-call budget.${profile === "compact" ? " An operator can start the server with --mcp-profile=full for the full catalog." : ""}${readOnly ? " This server is read-only: fix apply, commit apply, running new tests and clearing stats are disabled." : ""}`,
     });
   }
 
   if (method === "ping") return rpcResult(id, {});
 
-  if (method === "tools/list") return rpcResult(id, { tools: TOOLS });
+  if (method === "tools/list") return rpcResult(id, { tools });
 
   if (method === "prompts/list") {
     return rpcResult(id, {
-      prompts: PROMPTS.map((prompt) => ({
+      prompts: prompts.map((prompt) => ({
         name: prompt.name,
         title: prompt.title,
         description: prompt.description,
@@ -5800,7 +5890,7 @@ async function processMessage(message: JsonObject, cwd: string, readOnly: boolea
     if (typeof name !== "string" || name.trim() === "") {
       return rpcError(id, -32602, "Invalid params: prompts/get requires a prompt name");
     }
-    const prompt = PROMPTS.find((candidate) => candidate.name === name);
+    const prompt = prompts.find((candidate) => candidate.name === name);
     if (!prompt) return rpcError(id, -32602, `Unknown prompt: ${name}`);
     const args = asObject(params?.arguments) ?? {};
     return rpcResult(id, {
@@ -5835,12 +5925,31 @@ async function processMessage(message: JsonObject, cwd: string, readOnly: boolea
     if (typeof name !== "string") {
       return rpcError(id, -32602, "Invalid params: tools/call requires a tool name");
     }
+    if (!tools.some((tool) => tool.name === name)) {
+      const text = profile === "compact" && TOOLS.some((tool) => tool.name === name)
+        ? `Tool not available in the compact profile: ${name}. Ask the operator to start the server with --mcp-profile=full.`
+        : `Unknown tool: ${name}`;
+      return rpcResult(id, { content: [{ type: "text", text }], isError: true });
+    }
+    if (name === "metrics" && metricsLogs) {
+      const args = params?.arguments;
+      const input = asObject(args);
+      if (args !== undefined && (!input || Object.keys(input).length !== 0)) {
+        return rpcResult(id, { content: [{ type: "text", text: "metrics takes no arguments. Call it with an empty object." }], isError: true });
+      }
+      try {
+        const structuredContent = { ...collectMetrics(metricsLogs) };
+        return rpcResult(id, { content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent });
+      } catch {
+        return rpcResult(id, { content: [{ type: "text", text: "Metrics unavailable. Ask the operator to check the configured log source and collection limits." }], isError: true });
+      }
+    }
     if (!OFFLINE_TOOLS.has(name) && maxToolCalls > 0 && toolCallsUsed >= maxToolCalls) {
       return rpcResult(id, {
         content: [
           {
             type: "text",
-            text: `Tool budget exhausted (${maxToolCalls} model-backed calls per session). Restart the server to reset, raise --max-calls, or use the offline tools: scan, stats, slop, sast, authz, preflight, ready, receipt_verify.`,
+            text: `Tool budget exhausted (${maxToolCalls} model-backed calls per session). Restart the server to reset, raise --max-calls, or use the offline tools: ${offlineTools}.`,
           },
         ],
         isError: true,
@@ -5893,7 +6002,7 @@ async function processMessage(message: JsonObject, cwd: string, readOnly: boolea
   return rpcError(id ?? null, -32601, `Method not found: ${method}`);
 }
 
-async function processPayload(message: unknown, cwd: string, readOnly: boolean): Promise<JsonObject | JsonObject[] | undefined> {
+async function processPayload(message: unknown, cwd: string, readOnly: boolean, profile: McpProfile, metricsLogs?: string): Promise<JsonObject | JsonObject[] | undefined> {
   if (Array.isArray(message)) {
     if (message.length === 0) return rpcError(null, -32600, "Invalid Request: empty batch");
     const responses: JsonObject[] = [];
@@ -5902,7 +6011,7 @@ async function processPayload(message: unknown, cwd: string, readOnly: boolean):
         responses.push(rpcError(null, -32600, "Invalid Request"));
         continue;
       }
-      const response = await processMessage(item as JsonObject, cwd, readOnly);
+      const response = await processMessage(item as JsonObject, cwd, readOnly, profile, metricsLogs);
       if (response) responses.push(response);
     }
     return responses.length > 0 ? responses : undefined;
@@ -5910,10 +6019,10 @@ async function processPayload(message: unknown, cwd: string, readOnly: boolean):
   if (!message || typeof message !== "object") {
     return rpcError(null, -32600, "Invalid Request");
   }
-  return processMessage(message as JsonObject, cwd, readOnly);
+  return processMessage(message as JsonObject, cwd, readOnly, profile, metricsLogs);
 }
 
-async function serveStdio(cwd: string, readOnly: boolean): Promise<void> {
+async function serveStdio(cwd: string, readOnly: boolean, profile: McpProfile, metricsLogs?: string): Promise<void> {
   emitNotification = (message) => writeMessage(message);
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
   for await (const line of lines) {
@@ -5928,7 +6037,7 @@ async function serveStdio(cwd: string, readOnly: boolean): Promise<void> {
       continue;
     }
 
-    const response = await processPayload(message, cwd, readOnly);
+    const response = await processPayload(message, cwd, readOnly, profile, metricsLogs);
     if (response) writeMessage(response);
   }
   emitNotification = undefined;
@@ -5996,7 +6105,7 @@ async function readBody(request: IncomingMessage, limit = 16 * 1024 * 1024): Pro
   });
 }
 
-async function startHttp(cwd: string, config: HttpConfig): Promise<Server> {
+async function startHttp(cwd: string, config: HttpConfig, profile: McpProfile, metricsLogs?: string): Promise<Server> {
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
     const cors = corsHeaders(config);
@@ -6055,7 +6164,7 @@ async function startHttp(cwd: string, config: HttpConfig): Promise<Server> {
 
     let result: JsonObject | JsonObject[] | undefined;
     try {
-      result = await processPayload(message, cwd, config.readOnly);
+      result = await processPayload(message, cwd, config.readOnly, profile, metricsLogs);
     } catch (error) {
       sendJson(
         response,
@@ -6114,6 +6223,8 @@ Options:
       --token <token> Require Authorization: Bearer <token>
       --cors <origin> Add CORS headers for an origin, or *
       --max-calls <n> Model-backed tool calls per session, 0 disables the limit (default: 50)
+      --mcp-profile <compact|full>  Tool and prompt catalog (default: compact)
+      --metrics-logs <file|dir>     Enable aggregate-only metrics for a trusted log source
       --read-only     Disable fix --apply and running new tests (default)
       --allow-write   Enable fix --apply and running new tests
   -h, --help          Show this help
@@ -6140,6 +6251,8 @@ function parseServerArgs(argv: string[]): {
   action?: "help" | "version";
   readOnly: boolean;
   maxCalls: number;
+  profile: McpProfile;
+  metricsLogs?: string;
   http?: HttpConfig;
 } {
   let cwd = process.cwd();
@@ -6154,11 +6267,13 @@ function parseServerArgs(argv: string[]): {
     envReadOnly === "1" || envReadOnly === "true" ? true : envReadOnly === "0" || envReadOnly === "false" ? false : undefined;
   let allowWrite = false;
   let maxCalls = Number(process.env.OC_PILOT_MCP_MAX_CALLS ?? "50");
+  let profile: McpProfile = "compact";
+  let metricsLogs: string | undefined;
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === "--help" || arg === "-h") return { cwd, action: "help", readOnly: false, maxCalls };
-    if (arg === "--version" || arg === "-V") return { cwd, action: "version", readOnly: false, maxCalls };
+    if (arg === "--help" || arg === "-h") return { cwd, action: "help", readOnly: false, maxCalls, profile };
+    if (arg === "--version" || arg === "-V") return { cwd, action: "version", readOnly: false, maxCalls, profile };
     if (arg === "--http") {
       http = true;
       continue;
@@ -6205,6 +6320,16 @@ function parseServerArgs(argv: string[]): {
       maxCalls = Number(next());
       continue;
     }
+    if (arg === "--mcp-profile" || arg.startsWith("--mcp-profile=")) {
+      const value = arg === "--mcp-profile" ? next() : arg.slice("--mcp-profile=".length);
+      if (value !== "compact" && value !== "full") throw new Error("--mcp-profile must be compact or full");
+      profile = value;
+      continue;
+    }
+    if (arg === "--metrics-logs") {
+      metricsLogs = next();
+      continue;
+    }
     throw new Error(`Unknown option: ${arg}`);
   }
 
@@ -6229,6 +6354,8 @@ function parseServerArgs(argv: string[]): {
     cwd,
     readOnly: effectiveReadOnly,
     maxCalls,
+    profile,
+    metricsLogs: metricsLogs === undefined ? undefined : resolve(cwd, metricsLogs),
     ...(http ? { http: { host, port, path, token, cors, readOnly: effectiveReadOnly } } : {}),
   };
 }
@@ -6264,7 +6391,7 @@ export async function runMcp(argv: string[] = process.argv.slice(2)): Promise<nu
       process.stderr.write("oc-pilot-mcp: token must be at least 16 characters for a non-loopback bind.\n");
       return 2;
     }
-    const server = await startHttp(parsed.cwd, parsed.http);
+    const server = await startHttp(parsed.cwd, parsed.http, parsed.profile, parsed.metricsLogs);
     const shutdown = (): void => {
       server.close(() => process.exit(0));
     };
@@ -6277,7 +6404,7 @@ export async function runMcp(argv: string[] = process.argv.slice(2)): Promise<nu
     if (error.code === "EPIPE") process.exit(0);
   });
 
-  await serveStdio(parsed.cwd, parsed.readOnly);
+  await serveStdio(parsed.cwd, parsed.readOnly, parsed.profile, parsed.metricsLogs);
   return 0;
 }
 

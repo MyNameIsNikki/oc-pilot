@@ -58,7 +58,7 @@ async function rpc(url: string, payload: unknown, token?: string): Promise<Respo
 
 test("HTTP MCP exposes health, initialize, tools/list and fix", { timeout: 20_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-http-"));
-  const { child, url } = await startServer([], dir);
+  const { child, url } = await startServer(["--mcp-profile", "full"], dir);
   try {
     const health = await fetch(url.replace(/\/mcp$/, "/health"));
     assert.equal(health.status, 200);
@@ -88,6 +88,25 @@ test("HTTP MCP exposes health, initialize, tools/list and fix", { timeout: 20_00
   }
 });
 
+test("HTTP MCP compact profile also gates direct calls", { timeout: 20_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-http-compact-"));
+  const { child, url } = await startServer([], dir);
+  try {
+    const list = await rpc(url, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+    assert.equal(list.status, 200);
+    const body = (await list.json()) as { result: { tools: Array<{ name: string }> } };
+    assert.deepEqual(body.result.tools.map(({ name }) => name).sort(), ["boundaries", "check", "flight_prove", "review", "scan", "test_guard"]);
+    const call = await rpc(url, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "stats" } });
+    assert.equal(call.status, 200);
+    const blocked = (await call.json()) as { result: { isError: boolean; content: Array<{ text: string }> } };
+    assert.equal(blocked.result.isError, true);
+    assert.match(blocked.result.content[0]?.text ?? "", /compact profile.*--mcp-profile=full/);
+  } finally {
+    await stopServer(child);
+    cleanup(dir);
+  }
+});
+
 test("HTTP MCP enforces bearer auth", { timeout: 20_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-http-auth-"));
   const { child, url } = await startServer(["--token", "secret-token"], dir);
@@ -105,7 +124,7 @@ test("HTTP MCP enforces bearer auth", { timeout: 20_000 }, async () => {
 
 test("HTTP MCP is read-only by default", { timeout: 20_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-http-ro-"));
-  const { child, url } = await startServer([], dir);
+  const { child, url } = await startServer(["--mcp-profile=full"], dir);
   try {
     const response = await rpc(url, {
       jsonrpc: "2.0",

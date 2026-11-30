@@ -258,6 +258,58 @@ function base26(value: number): string {
   return out;
 }
 
+/** Produce a review fragment, not executable code. Never emit the reverse mapping. */
+export function redactBlindfoldPreview(code: string): string {
+  const names = new Map<string, string>();
+  const out: string[] = [];
+  const unsupported = (): never => {
+    throw new PilotError("Фрагмент содержит синтаксис, который режим --privacy-preview не может надёжно обработать.", {
+      hint: "Подготовьте меньший фрагмент без шаблонных строк, регулярных выражений или деления.",
+      exitCode: 2,
+    });
+  };
+  for (let i = 0; i < code.length;) {
+    const c = code[i]!;
+    if ((i === 0 && code.startsWith("#!")) || code.startsWith("//", i)) {
+      i += 2;
+      while (i < code.length && !/[\r\n\u2028\u2029]/.test(code[i]!)) i += 1;
+      out.push(" ");
+    } else if (code.startsWith("/*", i)) {
+      const end = code.indexOf("*/", i + 2);
+      if (end === -1) unsupported();
+      out.push(" ", code.slice(i, end + 2).replace(/[^\r\n\u2028\u2029]/g, ""));
+      i = end + 2;
+    } else if (c === '"' || c === "'") {
+      const end = skipQuoted(code, i);
+      // skipQuoted uses EOF for both a closing quote at EOF and an unterminated string.
+      // Either way no literal content is emitted.
+      out.push('"[redacted]"');
+      i = end;
+    } else if (IDENT_START.test(c)) {
+      let end = i + 1;
+      while (end < code.length && IDENT_PART.test(code[end]!)) end += 1;
+      const word = code.slice(i, end);
+      if (KEYWORDS.has(word)) out.push(word);
+      else {
+        if (!names.has(word)) names.set(word, `id_${base26(names.size)}`);
+        out.push(names.get(word)!);
+      }
+      i = end;
+    } else if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(code[i + 1] ?? ""))) {
+      const number = /^(?:0[xob][a-f0-9_]+n?|(?:[0-9][0-9_]*(?:\.[0-9_]*)?|\.[0-9][0-9_]*)(?:e[+-]?[0-9_]+)?n?)/i.exec(code.slice(i));
+      if (!number) return unsupported();
+      out.push("0");
+      i += number[0].length;
+    } else if (/[\t\r\n {}()[\].,;:?!~+*%&|^=<>#-]/.test(c)) {
+      out.push(c);
+      i += 1;
+    } else {
+      unsupported();
+    }
+  }
+  return out.join("");
+}
+
 /** Deterministically renames identifiers while keeping syntax and literals intact. */
 export function obfuscateCode(code: string): BlindfoldObfuscation {
   const taken = collectIdentifiers(code);

@@ -20,7 +20,7 @@ function runServer(
   args: string[] = [],
 ): JsonRpcResponse[] {
   const input = `${requests.map((request) => JSON.stringify(request)).join("\n")}\n`;
-  const result = spawnSync(process.execPath, [MCP, "--cwd", dir, ...args], {
+  const result = spawnSync(process.execPath, [MCP, "--cwd", dir, "--mcp-profile=full", ...args], {
     input,
     encoding: "utf8",
     timeout: 60_000,
