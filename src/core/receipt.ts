@@ -6,7 +6,7 @@ import {
   sign,
   verify,
 } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import type { DiffStats } from "../types.js";
 import { PilotError } from "./errors.js";
@@ -32,6 +32,8 @@ export interface ReceiptBody {
   commit: string | null;
   branch: string | null;
   dirty: boolean;
+  /** Fingerprint of tracked diffs and bounded untracked file contents; absent on legacy receipts. */
+  worktreeHash?: string | null;
   diff: DiffStats;
   files: string[];
   tests: ReceiptTestRun | null;
@@ -47,11 +49,13 @@ export interface Receipt extends ReceiptBody {
 export type ReceiptSignatureStatus = "valid" | "invalid" | "missing" | "unchecked";
 export type ReceiptEvidenceStatus = "complete" | "incomplete" | "failed";
 export type ReceiptEvidenceCheckStatus = "passed" | "failed" | "not_run";
+export type ReceiptWorktreeStatus = "unchanged" | "changed" | "unchecked";
 
 export interface ReceiptVerification {
   ok: boolean;
   hashOk: boolean;
   stale: boolean;
+  worktreeStatus: ReceiptWorktreeStatus;
   commit: string | null;
   head: string | null;
   signature: ReceiptSignatureStatus;
@@ -168,7 +172,46 @@ function gitValue(cwd: string, args: string[]): string | null {
 }
 
 /** Current HEAD, branch and dirty flag, recorded so a receipt can be matched to a checkout. */
-export function gitSnapshot(cwd: string): { commit: string | null; branch: string | null; dirty: boolean } {
+const MAX_UNTRACKED_FILES = 200;
+const MAX_UNTRACKED_BYTES = 32 * 1024 * 1024;
+
+function worktreeFingerprint(cwd: string): string | undefined {
+  const tracked = runGit(["diff", "--binary", "--no-ext-diff", "HEAD", "--"], cwd);
+  if (tracked.status !== 0) return undefined;
+  const untracked = runGit(["ls-files", "--others", "--exclude-standard", "-z"], cwd);
+  if (untracked.status !== 0) return undefined;
+  const paths = untracked.stdout.split("\0").filter(Boolean).sort();
+  if (paths.length > MAX_UNTRACKED_FILES) return undefined;
+
+  const hash = createHash("sha256");
+  hash.update(tracked.stdout);
+  let bytes = Buffer.byteLength(tracked.stdout);
+  for (const path of paths) {
+    let info;
+    try {
+      info = lstatSync(join(cwd, path));
+    } catch {
+      return undefined;
+    }
+    hash.update(`\0${path}\0`);
+    if (info.isSymbolicLink()) {
+      const target = readlinkSync(join(cwd, path));
+      bytes += Buffer.byteLength(target);
+      if (bytes > MAX_UNTRACKED_BYTES) return undefined;
+      hash.update(`symlink:${target}`);
+    } else if (info.isFile()) {
+      bytes += info.size;
+      if (bytes > MAX_UNTRACKED_BYTES) return undefined;
+      hash.update(readFileSync(join(cwd, path)));
+    } else {
+      return undefined;
+    }
+  }
+  if (bytes > MAX_UNTRACKED_BYTES) return undefined;
+  return hash.digest("hex");
+}
+
+export function gitSnapshot(cwd: string): { commit: string | null; branch: string | null; dirty: boolean; worktreeHash: string | null } {
   const commit = gitValue(cwd, ["rev-parse", "HEAD"]);
   const branch = gitValue(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]);
   const status = runGit(["status", "--porcelain"], cwd);
@@ -176,6 +219,7 @@ export function gitSnapshot(cwd: string): { commit: string | null; branch: strin
     commit,
     branch,
     dirty: status.status === 0 && status.stdout.trim() !== "",
+    worktreeHash: worktreeFingerprint(cwd) ?? null,
   };
 }
 
@@ -245,7 +289,13 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
   const { hash, signature, ...body } = receipt;
   const hashOk = hash === receiptHash(body as ReceiptBody);
   const head = gitValue(cwd, ["rev-parse", "HEAD"]);
-  const stale = receipt.commit !== null && head !== null && receipt.commit !== head;
+  const currentWorktreeHash = receipt.worktreeHash ? worktreeFingerprint(cwd) : undefined;
+  const worktreeStatus: ReceiptWorktreeStatus = receipt.worktreeHash === undefined || currentWorktreeHash === undefined
+    ? "unchecked"
+    : currentWorktreeHash === receipt.worktreeHash
+      ? "unchanged"
+      : "changed";
+  const stale = (receipt.commit !== null && head !== null && receipt.commit !== head) || worktreeStatus === "changed";
 
   const signatureStatus: ReceiptSignatureStatus =
     publicKeyPem === undefined
@@ -266,7 +316,9 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
   } else if (!hashOk) {
     reason = "хеш не совпадает: файл изменён после создания";
   } else if (stale) {
-    reason = `квитанция выдана для ${receipt.commit?.slice(0, 12)}, а HEAD сейчас ${head?.slice(0, 12)}`;
+    reason = worktreeStatus === "changed"
+      ? "рабочее дерево изменилось после создания квитанции"
+      : `квитанция выдана для ${receipt.commit?.slice(0, 12)}, а HEAD сейчас ${head?.slice(0, 12)}`;
   } else if (publicKeyPem !== undefined && signatureStatus === "invalid") {
     reason = "подпись не совпадает: квитанция подписана другим ключом или изменена";
   } else if (publicKeyPem !== undefined && signatureStatus === "missing") {
@@ -277,6 +329,7 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
     ok: hashOk && !stale && reason === undefined,
     hashOk,
     stale,
+    worktreeStatus,
     commit: receipt.commit,
     head,
     signature: signatureStatus,
@@ -296,6 +349,9 @@ export function renderReceipt(receipt: Receipt, savedPath?: string): string {
     })`,
     `Дифф: ${receipt.diff.files} файл(ов), +${receipt.diff.additions} / -${receipt.diff.deletions}`,
   ];
+  if (receipt.worktreeHash === undefined) lines.push("Состояние дерева: не проверяется (старая квитанция)");
+  else if (receipt.worktreeHash === null) lines.push("Состояние дерева: снимок недоступен");
+  else lines.push("Состояние дерева: сохранён отпечаток файлов");
 
   if (receipt.tests) {
     lines.push(

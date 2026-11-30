@@ -9,6 +9,7 @@ import {
   RECEIPT_VERSION,
   buildReceipt,
   generateReceiptKeyPair,
+  gitSnapshot,
   readReceipt,
   receiptHash,
   receiptPath,
@@ -151,6 +152,69 @@ test("verifyReceipt marks a receipt stale after a new commit", () => {
     assert.equal(verification.ok, false);
     assert.equal(verification.stale, true);
     assert.match(verification.reason ?? "", /HEAD/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("receipt fingerprint detects tracked edits without a new commit", () => {
+  const dir = makeRepo();
+  try {
+    const snapshot = gitSnapshot(dir);
+    const receipt = buildReceipt({ ...body(snapshot.commit), worktreeHash: snapshot.worktreeHash });
+    assert.equal(verifyReceipt(dir, receipt).worktreeStatus, "unchanged");
+    writeFileSync(join(dir, "a.ts"), "export const a = 2;\n", "utf8");
+    const verification = verifyReceipt(dir, receipt);
+    assert.equal(verification.stale, true);
+    assert.equal(verification.worktreeStatus, "changed");
+    assert.match(verification.reason ?? "", /рабочее дерево изменилось/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("receipt fingerprint covers content changes while the worktree is already dirty", () => {
+  const dir = makeRepo();
+  try {
+    writeFileSync(join(dir, "a.ts"), "export const a = 2;\n", "utf8");
+    const snapshot = gitSnapshot(dir);
+    const receipt = buildReceipt({ ...body(snapshot.commit), dirty: snapshot.dirty, worktreeHash: snapshot.worktreeHash });
+    assert.equal(verifyReceipt(dir, receipt).worktreeStatus, "unchanged");
+    writeFileSync(join(dir, "a.ts"), "export const a = 3;\n", "utf8");
+    assert.equal(verifyReceipt(dir, receipt).worktreeStatus, "changed");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("receipt fingerprint detects staged and untracked changes", () => {
+  const dir = makeRepo();
+  try {
+    const snapshot = gitSnapshot(dir);
+    const receipt = buildReceipt({ ...body(snapshot.commit), worktreeHash: snapshot.worktreeHash });
+    writeFileSync(join(dir, "a.ts"), "export const a = 2;\n", "utf8");
+    spawnSync("git", ["add", "a.ts"], { cwd: dir });
+    assert.equal(verifyReceipt(dir, receipt).worktreeStatus, "changed");
+
+    const stagedSnapshot = gitSnapshot(dir);
+    const stagedReceipt = buildReceipt({ ...body(stagedSnapshot.commit), worktreeHash: stagedSnapshot.worktreeHash });
+    writeFileSync(join(dir, "new.ts"), "export const newValue = 1;\n", "utf8");
+    assert.equal(verifyReceipt(dir, stagedReceipt).worktreeStatus, "changed");
+    writeFileSync(join(dir, "new.ts"), "export const newValue = 2;\n", "utf8");
+    assert.equal(verifyReceipt(dir, stagedReceipt).worktreeStatus, "changed");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("legacy receipt without worktree fingerprint remains verifiable but unchecked", () => {
+  const dir = makeRepo();
+  try {
+    const receipt = buildReceipt(body(head(dir)));
+    const verification = verifyReceipt(dir, receipt);
+    assert.equal(verification.ok, true);
+    assert.equal(verification.stale, false);
+    assert.equal(verification.worktreeStatus, "unchecked");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

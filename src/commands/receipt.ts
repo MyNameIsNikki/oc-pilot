@@ -273,6 +273,7 @@ export async function runReceipt(argv: string[]): Promise<number> {
     commit: snapshot.commit,
     branch: snapshot.branch,
     dirty: snapshot.dirty,
+    worktreeHash: snapshot.worktreeHash,
     diff: data.stats,
     files: data.changedFiles,
     tests,

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.164.0
+
+- Bind completion receipts to a bounded fingerprint of tracked and untracked worktree content; verification now detects edits made after receipt creation and marks legacy or unbounded snapshots as unchecked.
+- Full test suite: 944 passed; version 0.164.0.
+
 ## 0.163.0
 
 - Add opt-in `--require-complete` to receipt verification; keep receipt integrity separate from test/preflight evidence and preserve the legacy default exit code.

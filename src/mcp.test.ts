@@ -1160,6 +1160,7 @@ test("MCP receipt_verify rejects a missing and a tampered receipt", () => {
               ok?: boolean;
               hashOk?: boolean;
               stale?: boolean;
+              worktreeStatus?: string;
               evidenceStatus?: string;
               testsStatus?: string;
               preflightStatus?: string;
@@ -1188,6 +1189,7 @@ test("MCP receipt_verify rejects a missing and a tampered receipt", () => {
     assert.equal(valid.result?.structuredContent?.ok, true);
     assert.equal(valid.result?.structuredContent?.hashOk, true);
     assert.equal(valid.result?.structuredContent?.stale, false);
+    assert.equal(valid.result?.structuredContent?.worktreeStatus, "unchanged");
     assert.equal(valid.result?.structuredContent?.evidenceStatus, "incomplete");
     assert.equal(valid.result?.structuredContent?.testsStatus, "not_run");
     assert.notEqual(valid.result?.structuredContent?.preflightStatus, "passed");
