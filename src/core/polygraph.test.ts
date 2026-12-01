@@ -25,7 +25,7 @@ const FULL_DIFF = [
   "+++ b/src/app.test.ts",
   "@@ -0,0 +1,2 @@",
   '+import { login } from "./app.js";',
-  '+test("login", () => {});',
+  '+test("login", () => { expect(login({})).toBeDefined(); });',
   "diff --git a/package.json b/package.json",
   "--- a/package.json",
   "+++ b/package.json",
@@ -100,6 +100,46 @@ test("checkClaim supports, contradicts and leaves claims unverifiable", () => {
   assert.equal(checkClaim(claim("behavior", "no behavior change", "negative"), facts).status, "contradicted");
   assert.equal(checkClaim(claim("refactor", "pure refactor"), facts).status, "unverifiable");
   assert.equal(checkClaim(claim("other", "makes the code nicer"), facts).status, "unverifiable");
+});
+
+test("test-added requires a visible assertion, and security improvements remain unproven by keywords", () => {
+  const emptyTestDiff = [
+    "diff --git a/src/login.test.ts b/src/login.test.ts",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/src/login.test.ts",
+    "@@ -0,0 +1 @@",
+    '+test("rejects invalid credentials", () => {});',
+  ].join("\n");
+  const emptyTestFacts = buildDiffFacts(emptyTestDiff);
+  assert.equal(emptyTestFacts.testAssertionsAdded, false);
+  assert.equal(
+    checkClaim(claim("test-added", "adds a regression test"), emptyTestFacts).status,
+    "unverifiable",
+  );
+
+  const assertedTestDiff = [
+    emptyTestDiff,
+    '+  expect(login({ password: "wrong" })).toBe(null);',
+  ].join("\n");
+  const assertedTestFacts = buildDiffFacts(assertedTestDiff);
+  assert.equal(assertedTestFacts.testAssertionsAdded, true);
+  assert.equal(
+    checkClaim(claim("test-added", "adds a regression test"), assertedTestFacts).status,
+    "supported",
+  );
+
+  const securityDiff = [
+    "diff --git a/src/auth.ts b/src/auth.ts",
+    "--- a/src/auth.ts",
+    "+++ b/src/auth.ts",
+    "@@ -0,0 +1,2 @@",
+    "+// Improve security with token validation",
+    "+export function auth() { return true; }",
+  ].join("\n");
+  const securityCheck = checkClaim(claim("security", "improves security"), buildDiffFacts(securityDiff));
+  assert.equal(securityCheck.status, "unverifiable");
+  assert.match(securityCheck.evidence, /нельзя доказать улучшение безопасности/);
 });
 
 test("evaluatePolygraph reports contradicted claims with evidence", () => {

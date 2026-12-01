@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.0
+
+- Make polygraph evidence conservative: require a visible assertion for positive test claims and never infer security improvement from keywords or absent SAST findings.
+- Full test suite: 955 passed, 1 platform-specific skip; version 0.173.0.
+
 ## 0.172.0
 
 - Validate persisted Intent criterion IDs against normalized text, reject duplicates and invalid source bounds instead of silently accepting altered state.

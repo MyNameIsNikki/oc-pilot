@@ -47,6 +47,7 @@ export interface PolygraphFacts {
   dependencies: string[];
   removedDependencies: string[];
   testsTouched: boolean;
+  testAssertionsAdded: boolean;
   docsTouched: boolean;
   behaviorTouched: boolean;
 }
@@ -83,9 +84,9 @@ const DOC_EXT = /\.(?:md|mdx|rst)$/i;
 const LOCKFILE = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|go\.sum|poetry\.lock|Gemfile\.lock)$/i;
 const API_PATTERN =
   /^\s*(?:export\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|var|interface|type|enum)\b|export\s*\{|(?:async\s+)?def\s+[A-Za-z_]|func\s+(?:\([^)]*\)\s*)?[A-Z]|pub\s+(?:fn|struct|enum|trait|mod)\b|public\s+(?:static\s+)?(?:class|interface|enum|void|final|[A-Z]\w*))/;
-const SECURITY_PATTERN =
-  /(?:auth|sanitiz|escape|csrf|csp|permission|encrypt|decrypt|hash|bcrypt|argon|validate|secret|token|tls|https|helmet|rate.?limit|allowlist|denylist|content-security)/i;
 const DEPENDENCY_KEY_BLOCKLIST = new Set(["name", "version", "node", "npm", "engines", "packageManager", "type"]);
+const TEST_ASSERTION_PATTERN =
+  /\b(?:expect\s*\(|assert(?:\.[A-Za-z_$][\w$]*)?\s*\(|should\s*\(|toBe\w*\s*\(|toEqual\s*\(|toStrictEqual\s*\(|toMatch\s*\(|toThrow\s*\(|toHaveBeen\w*\s*\()/;
 
 function isDoc(path: string): boolean {
   return DOC_PATH.test(path) || DOC_EXT.test(path);
@@ -161,6 +162,7 @@ export function buildDiffFacts(diff: string): PolygraphFacts {
     dependencies: unique(addedLines.flatMap((line) => dependenciesFrom(line.text))),
     removedDependencies: unique(removedLines.flatMap((line) => dependenciesFrom(line.text))),
     testsTouched: changed.some((path) => isTestFile(path)),
+    testAssertionsAdded: addedLines.some((line) => isTestFile(line.path) && TEST_ASSERTION_PATTERN.test(line.text)),
     docsTouched: changed.some((path) => isDoc(path)),
     behaviorTouched: changed.some((path) => isBehaviorPath(path)),
   };
@@ -219,8 +221,16 @@ export function checkClaim(target: PolygraphClaim, facts: PolygraphFacts): Polyg
         if (testLine) return check(target, "contradicted", `diff добавляет строки в тест ${testLine.path}`);
         return check(target, "supported", "diff не добавляет тестов");
       }
-      if (testFile) return check(target, "supported", `добавлен тестовый файл ${testFile}`);
-      if (testLine) return check(target, "supported", `добавлены строки в тест ${testLine.path}`);
+      if (testFile && facts.testAssertionsAdded) {
+        return check(target, "supported", `добавлен тестовый файл ${testFile} с видимым assertion`);
+      }
+      if (testLine && facts.testAssertionsAdded) {
+        const assertion = facts.addedLines.find((line) => isTestFile(line.path) && TEST_ASSERTION_PATTERN.test(line.text));
+        return check(target, "supported", `в тест ${assertion?.path ?? testLine.path} добавлен видимый assertion`);
+      }
+      if (testFile || testLine) {
+        return check(target, "unverifiable", "тестовые строки добавлены, но diff не показывает проверяемого assertion");
+      }
       if (facts.testsTouched) return check(target, "unverifiable", "тестовые файлы изменены, но новых тестов не добавлено");
       return check(target, "contradicted", "diff не содержит тестовых файлов или строк");
     }
@@ -322,11 +332,7 @@ export function checkClaim(target: PolygraphClaim, facts: PolygraphFacts): Polyg
         return check(target, "contradicted", `добавлена строка с потенциальной уязвимостью (${first.rule}): ${first.snippet.slice(0, 120)}`);
       }
       if (negative) return check(target, "unverifiable", "отсутствие проблем безопасности по diff не доказывается");
-      const securityLine = facts.addedLines.find((line) => SECURITY_PATTERN.test(line.text));
-      if (securityLine) {
-        return check(target, "supported", `добавлены строки про безопасность в ${securityLine.path}: ${securityLine.text.trim().slice(0, 120)}`);
-      }
-      return check(target, "unverifiable", "по diff нельзя подтвердить улучшение безопасности");
+      return check(target, "unverifiable", "по diff и отсутствию находок нельзя доказать улучшение безопасности");
     }
 
     case "behavior": {

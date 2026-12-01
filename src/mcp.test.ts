@@ -411,7 +411,7 @@ test("MCP advertises slop and result caps in tools/list", () => {
 
     const tools =
       (responses.find((response) => response.id === 2)?.result as {
-        tools?: Array<{ name: string; inputSchema: { properties: Record<string, unknown> } }>;
+        tools?: Array<{ name: string; description?: string; inputSchema: { properties: Record<string, unknown> } }>;
       })?.tools ?? [];
     const slop = tools.find((tool) => tool.name === "slop");
     assert.ok(slop, "slop tool missing");
@@ -483,6 +483,8 @@ test("MCP advertises slop and result caps in tools/list", () => {
     assert.ok(polygraph.inputSchema.properties.message, "message missing on polygraph");
     assert.ok(polygraph.inputSchema.properties.claims, "claims missing on polygraph");
     assert.ok(polygraph.inputSchema.properties.fail_on, "fail_on missing on polygraph");
+    assert.match(polygraph.description ?? "", /visible assertion/);
+    assert.match(polygraph.description ?? "", /security improvements are never proven by keywords/);
 
     const passport = tools.find((tool) => tool.name === "passport");
     assert.ok(passport, "passport tool missing");

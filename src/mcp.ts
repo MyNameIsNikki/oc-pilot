@@ -1281,7 +1281,7 @@ const TOOLS = [
   {
     name: "polygraph",
     description:
-      "Verify the claims in a commit message or PR body against the real diff. The model extracts falsifiable claims and deterministic checks mark each one supported, contradicted or unverifiable. Model-backed, read-only and limited to what the diff can prove.",
+      "Check claims in a commit message or PR body against the real diff. The model extracts claims; deterministic checks report supported only when visible diff evidence exists, contradicted when the diff conflicts, and unverifiable otherwise. Test claims require a visible assertion; security improvements are never proven by keywords or absence of SAST findings. Model-backed, read-only and limited to what the diff can establish.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
