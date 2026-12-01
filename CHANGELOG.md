@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.172.0
+
+- Validate persisted Intent criterion IDs against normalized text, reject duplicates and invalid source bounds instead of silently accepting altered state.
+- Full test suite: 954 passed, 1 platform-specific skip; version 0.172.0.
+
 ## 0.171.0
 
 - Expose Intent Compiler set and drift through the existing full-profile MCP intent tool, with explicit confirmation and write-permission gates.

@@ -62,6 +62,14 @@ function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+function normalizedCriterion(text: string): string {
+  return text.trim().toLocaleLowerCase("en-US");
+}
+
+function criterionId(text: string): string {
+  return sha256(normalizedCriterion(text)).slice(0, 16);
+}
+
 function intentPath(cwd: string): string {
   const repoRoot = collectGitDiff({ cwd }).repoRoot;
   return join(repoRoot, ".oc-pilot", "intent.json");
@@ -81,11 +89,20 @@ function validatePersistedIntent(value: unknown): value is PersistedIntent {
     !/^[0-9a-f]{64}$/i.test(record.baselineDiffHash) ||
     !Array.isArray(record.criteria) || record.criteria.length < 1 || record.criteria.length > MAX_CRITERIA
   ) return false;
+  const seenIds = new Set<string>();
+  const seenText = new Set<string>();
   return record.criteria.every((criterion) => {
     if (!criterion || typeof criterion !== "object" || Array.isArray(criterion)) return false;
     const item = criterion as Record<string, unknown>;
-    return typeof item.id === "string" && /^[0-9a-f]{16}$/.test(item.id) &&
-      typeof item.text === "string" && item.text.trim().length >= 3 && item.text.length <= 2000;
+    if (
+      typeof item.id !== "string" || !/^[0-9a-f]{16}$/.test(item.id) ||
+      typeof item.text !== "string" || item.text.trim().length < 3 || item.text.length > 2000
+    ) return false;
+    const canonicalText = normalizedCriterion(item.text);
+    if (item.id !== criterionId(item.text) || seenIds.has(item.id) || seenText.has(canonicalText)) return false;
+    seenIds.add(item.id);
+    seenText.add(canonicalText);
+    return true;
   });
 }
 
@@ -93,6 +110,20 @@ export function saveIntent(cwd: string, rawCriteria: string, source = "manual", 
   const criteria = parseCriteria(rawCriteria);
   if (criteria.length === 0) {
     throw new PilotError("Нужны критерии приёмки", { hint: "Передайте критерии списком или текстом.", exitCode: 2 });
+  }
+  const normalizedSource = typeof source === "string" ? source.trim() : "";
+  if (!normalizedSource || normalizedSource.length > MAX_INTENT_SOURCE_LENGTH) {
+    throw new PilotError("Некорректный источник Intent", {
+      hint: `Источник должен содержать от 1 до ${MAX_INTENT_SOURCE_LENGTH} символов.`,
+      exitCode: 2,
+    });
+  }
+  const normalizedCriteria = criteria.map(normalizedCriterion);
+  if (new Set(normalizedCriteria).size !== normalizedCriteria.length) {
+    throw new PilotError("Критерии Intent повторяются", {
+      hint: "Удалите критерии, отличающиеся только регистром или пробелами.",
+      exitCode: 2,
+    });
   }
   const path = intentPath(cwd);
   let existing;
@@ -118,10 +149,10 @@ export function saveIntent(cwd: string, rawCriteria: string, source = "manual", 
   const stored: PersistedIntent = {
     version: 1,
     createdAt: new Date().toISOString(),
-    source: source.trim().slice(0, MAX_INTENT_SOURCE_LENGTH) || "manual",
+    source: normalizedSource,
     baselineCommit: head.stdout.trim(),
     baselineDiffHash: sha256(diff),
-    criteria: criteria.map((text) => ({ id: sha256(text.trim().toLocaleLowerCase("en-US")).slice(0, 16), text })),
+    criteria: criteria.map((text) => ({ id: criterionId(text), text })),
   };
   const json = `${JSON.stringify(stored, null, 2)}\n`;
   if (Buffer.byteLength(json, "utf8") > MAX_PERSISTED_INTENT_BYTES) {

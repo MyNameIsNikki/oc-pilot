@@ -189,3 +189,44 @@ test("persisted intent requires a committed HEAD", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("persisted intent validates canonical IDs, duplicate criteria and source bounds", () => {
+  const dir = makeRepo();
+  try {
+    const saved = saveIntent(dir, "Reset token expires");
+    const intentFile = join(dir, ".oc-pilot", "intent.json");
+    const forgedId = { ...saved, criteria: [{ ...saved.criteria[0]!, id: "0000000000000000" }] };
+    writeFileSync(intentFile, JSON.stringify(forgedId), "utf8");
+    assert.throws(() => readPersistedIntent(dir), /сохранённый Intent/);
+
+    const duplicateId = {
+      ...saved,
+      criteria: [saved.criteria[0], { ...saved.criteria[0]!, text: "Other distinct criterion" }],
+    };
+    writeFileSync(intentFile, JSON.stringify(duplicateId), "utf8");
+    assert.throws(() => readPersistedIntent(dir), /сохранённый Intent/);
+
+    const duplicateText = {
+      ...saved,
+      criteria: [
+        saved.criteria[0],
+        { ...saved.criteria[0]!, text: " reset TOKEN expires " },
+      ],
+    };
+    writeFileSync(intentFile, JSON.stringify(duplicateText), "utf8");
+    assert.throws(() => readPersistedIntent(dir), /сохранённый Intent/);
+
+    assert.throws(() => saveIntent(dir, "Reset token expires", "   "), /источник Intent/);
+    assert.throws(() => saveIntent(dir, "Reset token expires", "s".repeat(201)), /источник Intent/);
+    assert.throws(
+      () => saveIntent(dir, "- reset token expires\n-  RESET TOKEN EXPIRES "),
+      /повторяются/,
+    );
+
+    const normalized = saveIntent(dir, "Reset token expires", " design " , true);
+    assert.equal(normalized.source, "design");
+    assert.equal(normalized.criteria[0]?.id, saved.criteria[0]?.id);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
