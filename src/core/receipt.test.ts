@@ -278,6 +278,27 @@ test("readReceipt reports a missing file", () => {
   assert.throws(() => readReceipt(join(tmpdir(), "oc-pilot-missing-receipt.json")), /не найдена/);
 });
 
+test("readReceipt rejects malformed nested fields instead of casting them", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-invalid-receipt-"));
+  const valid = buildReceipt(body(null));
+  const malformed: unknown[] = [
+    { ...valid, tests: { ...valid.tests!, timedOut: "false" } },
+    { ...valid, diff: { ...valid.diff, additions: -1 } },
+    { ...valid, preflight: { ...valid.preflight, checks: null } },
+    { ...valid, preflight: { ...valid.preflight, checks: [{ ...valid.preflight.checks[0], status: "unknown" }] } },
+    { ...valid, worktreeHash: 42 },
+  ];
+  try {
+    for (const [index, receipt] of malformed.entries()) {
+      const path = join(dir, `invalid-${index}.json`);
+      writeFileSync(path, JSON.stringify(receipt), "utf8");
+      assert.throws(() => readReceipt(path), /Не удалось прочитать квитанцию/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("signReceipt signs the hash and verifies with the matching key", () => {
   const dir = makeRepo();
   try {

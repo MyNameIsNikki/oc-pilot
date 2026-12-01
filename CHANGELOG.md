@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.169.0
+
+- Validate receipt JSON structure before downstream verification, rejecting malformed nested evidence safely while preserving compatibility with legacy optional fields.
+- Full test suite: 948 passed; version 0.169.0.
+
 ## 0.168.0
 
 - Receipt verification now emits advisory `verificationWarnings` for unsigned or unverifiable signatures, unchecked worktree fingerprints, and unavailable HEAD state. These warnings do not alter integrity or evidence verdicts.

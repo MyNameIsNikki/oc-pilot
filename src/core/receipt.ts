@@ -271,6 +271,61 @@ export function saveReceipt(cwd: string, receipt: Receipt, outputPath?: string):
   return resolved;
 }
 
+const PREFLIGHT_CHECK_IDS = new Set<string>(REQUIRED_PREFLIGHT_CHECKS);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isReceipt(value: unknown): value is Receipt {
+  if (!isRecord(value)) return false;
+  if (
+    !Number.isSafeInteger(value.version) ||
+    value.tool !== "oc-pilot" ||
+    typeof value.toolVersion !== "string" ||
+    typeof value.createdAt !== "string" ||
+    !(value.commit === null || typeof value.commit === "string") ||
+    !(value.branch === null || typeof value.branch === "string") ||
+    typeof value.dirty !== "boolean" ||
+    typeof value.hash !== "string" ||
+    !/^[a-f0-9]{64}$/i.test(value.hash) ||
+    !(value.signature === undefined || typeof value.signature === "string") ||
+    !(value.worktreeHash === undefined || value.worktreeHash === null || (typeof value.worktreeHash === "string" && /^[a-f0-9]{64}$/i.test(value.worktreeHash))) ||
+    !Array.isArray(value.files) ||
+    !value.files.every((file) => typeof file === "string") ||
+    !isRecord(value.diff) ||
+    !isNonNegativeInteger(value.diff.files) ||
+    !isNonNegativeInteger(value.diff.additions) ||
+    !isNonNegativeInteger(value.diff.deletions) ||
+    !(value.tests === null || (isRecord(value.tests) &&
+      typeof value.tests.command === "string" &&
+      (value.tests.exitCode === null || Number.isInteger(value.tests.exitCode)) &&
+      typeof value.tests.timedOut === "boolean" &&
+      isNonNegativeInteger(value.tests.durationMs) &&
+      typeof value.tests.passed === "boolean" &&
+      typeof value.tests.outputTail === "string")) ||
+    !isRecord(value.preflight) ||
+    (value.preflight.status !== "pass" && value.preflight.status !== "fail") ||
+    !Array.isArray(value.preflight.checks) ||
+    !value.preflight.checks.every((check) => isRecord(check) &&
+      typeof check.id === "string" && PREFLIGHT_CHECK_IDS.has(check.id) &&
+      typeof check.label === "string" &&
+      (check.status === "pass" || check.status === "fail" || check.status === "skip") &&
+      typeof check.summary === "string" &&
+      Array.isArray(check.details) && check.details.every((detail) => typeof detail === "string")) ||
+    !isRecord(value.preflight.diff) ||
+    typeof value.preflight.diff.source !== "string" ||
+    !isNonNegativeInteger(value.preflight.diff.files) ||
+    !isNonNegativeInteger(value.preflight.diff.additions) ||
+    !isNonNegativeInteger(value.preflight.diff.deletions)
+  ) return false;
+  return true;
+}
+
 export function readReceipt(path: string): Receipt {
   if (!existsSync(path)) {
     throw new PilotError(`Квитанция не найдена: ${path}`, {
@@ -287,18 +342,13 @@ export function readReceipt(path: string): Receipt {
       exitCode: 2,
     });
   }
-  if (
-    typeof parsed !== "object" ||
-    parsed === null ||
-    typeof (parsed as Receipt).hash !== "string" ||
-    typeof (parsed as Receipt).version !== "number"
-  ) {
+  if (!isReceipt(parsed)) {
     throw new PilotError(`Не удалось прочитать квитанцию: ${path}`, {
-      hint: "Файл не похож на квитанцию oc-pilot.",
+      hint: "Структура файла не соответствует формату квитанции oc-pilot.",
       exitCode: 2,
     });
   }
-  return parsed as Receipt;
+  return parsed;
 }
 
 export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: string): ReceiptVerification {

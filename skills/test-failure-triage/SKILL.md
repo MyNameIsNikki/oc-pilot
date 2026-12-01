@@ -13,7 +13,7 @@ before any patch, and a verification step after it.
 ## Setup
 
 ```bash
-npm i -g oc-pilot@0.168.0
+npm i -g oc-pilot@0.169.0
 ```
 
 ## Workflow
