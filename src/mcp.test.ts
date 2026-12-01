@@ -517,6 +517,9 @@ test("MCP advertises slop and result caps in tools/list", () => {
     assert.ok(intent.inputSchema.properties.criteria, "criteria missing on intent");
     assert.ok(intent.inputSchema.properties.request, "request missing on intent");
     assert.ok(intent.inputSchema.properties.strict, "strict missing on intent");
+    assert.ok(intent.inputSchema.properties.confirm, "confirm missing on intent");
+    assert.ok(intent.inputSchema.properties.replace, "replace missing on intent");
+    assert.deepEqual((intent.inputSchema.properties.action as { enum?: string[] }).enum, ["check", "sphinx", "set", "drift"]);
 
     const scalpel = tools.find((tool) => tool.name === "scalpel");
     assert.ok(scalpel, "scalpel tool missing");
@@ -1289,6 +1292,63 @@ test("MCP receipt_create returns the persisted receipt when project tests fail",
     assert.equal(result?.structuredContent?.tests?.passed, false);
     assert.equal(result?.structuredContent?.tests?.exitCode, 1);
     assert.equal(existsSync(join(dir, ".git", "oc-pilot", "receipt.json")), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("MCP intent set is confirmed and write-gated; drift stays read-only", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-intent-state-"));
+  try {
+    const git = (args: string[]) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    git(["init"]);
+    git(["config", "user.email", "test@example.com"]);
+    git(["config", "user.name", "Test"]);
+    writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
+    git(["add", "."]);
+    git(["commit", "-m", "init"]);
+
+    const call = (args: Record<string, unknown>, serverArgs: string[] = ["--read-only"]) => {
+      const run = runServer(dir, [
+        { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } },
+        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "intent", arguments: args } },
+      ], serverArgs);
+      const response = run.responses.find((item) => item.id === 2)?.result as
+        | { isError?: boolean; content?: Array<{ text: string }>; structuredContent?: Record<string, unknown>; _meta?: { exitCode?: number } }
+        | undefined;
+      return { response, stderr: run.stderr };
+    };
+
+    const denied = call({ action: "set", criteria_text: "[ ] Keep the API stable", confirm: true });
+    assert.equal(denied.response?.isError, true, denied.stderr);
+    assert.match(denied.response?.content?.[0]?.text ?? "", /--allow-write/);
+
+    const unconfirmed = call({ action: "set", criteria_text: "[ ] Keep the API stable" }, ["--allow-write"]);
+    assert.equal(unconfirmed.response?.isError, true, unconfirmed.stderr);
+    assert.match(unconfirmed.response?.content?.[0]?.text ?? "", /confirm=true/);
+
+    const saved = call({ action: "set", criteria_text: "[ ] Keep the API stable", confirm: true }, ["--allow-write"]);
+    assert.notEqual(saved.response?.isError, true, saved.stderr);
+    assert.equal(saved.response?.structuredContent?.status, "saved");
+    const intentPath = join(dir, ".oc-pilot", "intent.json");
+    assert.equal(existsSync(intentPath), true);
+
+    const duplicate = call({ action: "set", criteria_text: "[ ] Keep the API stable", confirm: true }, ["--allow-write"]);
+    assert.equal(duplicate.response?.isError, true, duplicate.stderr);
+    assert.match(duplicate.response?.content?.[0]?.text ?? "", /--replace/);
+
+    const driftClean = call({ action: "drift" });
+    assert.notEqual(driftClean.response?.isError, true, driftClean.stderr);
+    assert.equal(driftClean.response?.structuredContent?.status, "unchanged");
+
+    const replaced = call({ action: "set", criteria_text: "[ ] Keep the API stable", confirm: true, replace: true }, ["--allow-write"]);
+    assert.notEqual(replaced.response?.isError, true, replaced.stderr);
+
+    writeFileSync(join(dir, "app.ts"), "export const value = 2;\n", "utf8");
+    const driftChanged = call({ action: "drift" });
+    assert.equal(driftChanged.response?._meta?.exitCode, 1);
+    assert.equal(driftChanged.response?.structuredContent?.status, "changed");
+    assert.equal(driftChanged.response?.structuredContent?.criteria instanceof Array, true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

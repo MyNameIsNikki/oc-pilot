@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.171.0
+
+- Expose Intent Compiler set and drift through the existing full-profile MCP intent tool, with explicit confirmation and write-permission gates.
+- Full test suite: 953 passed, 1 platform-specific skip; version 0.171.0.
+
 ## 0.170.0
 
 - Add persisted Intent Compiler criteria with stable IDs and explicit drift review against the saved HEAD and tracked diff; preserve model-backed checks as the only satisfaction verdict.

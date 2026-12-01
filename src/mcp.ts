@@ -1420,21 +1420,23 @@ const TOOLS = [
   {
     name: "intent",
     description:
-      "Check acceptance criteria against the diff (met, partial, unmet, unverifiable) or interrogate a request before code (questions, assumptions, testable criteria). Model-backed, read-only and limited to what the diff can show.",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      "Manage the Intent Compiler. check evaluates acceptance criteria against a diff with a model; sphinx clarifies a request; drift compares a saved intent snapshot with current HEAD and tracked diff without claiming criteria are met; set saves criteria locally and writes .oc-pilot/intent.json. set requires confirm=true and server --allow-write. set accepts criteria or criteria_text only, not file paths.",
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       additionalProperties: false,
       required: ["action"],
       properties: {
-        action: { type: "string", enum: ["check", "sphinx"] },
+        action: { type: "string", enum: ["check", "sphinx", "set", "drift"] },
         criteria: { type: "array", description: "Acceptance criteria as strings", items: { type: "string" } },
         criteria_text: { type: "string", description: "Criteria as Markdown checklist or plain lines" },
-        criteria_file: { type: "string", description: "Repository-relative criteria file" },
+        criteria_file: { type: "string", description: "Repository-relative criteria file for check only; set accepts criteria or criteria_text" },
         request: { type: "string", description: "Feature request for sphinx" },
         request_file: { type: "string", description: "Repository-relative request file" },
         context: { type: "string", description: "Extra context for the model" },
         strict: { type: "boolean", description: "Fail on partial and unverifiable criteria" },
+        confirm: { type: "boolean", description: "Required true for set because it writes the local intent snapshot" },
+        replace: { type: "boolean", description: "For set only: replace an existing snapshot; requires confirm=true" },
         diff: { type: "string", description: "Unified diff text; omit to use the project's git diff" },
         base: { type: "string" },
         staged: { type: "boolean" },
@@ -4273,6 +4275,13 @@ async function callIntent(input: JsonObject, cwd: string): Promise<ToolResult> {
   const temp = new TempFiles();
   try {
     const action = stringArg(input, "action", true)!;
+    const confirm = booleanArg(input, "confirm");
+    if (action === "set" && confirm !== true) {
+      throw new ToolInputError("intent set writes .oc-pilot/intent.json; call again with confirm=true after reviewing the criteria");
+    }
+    if (action === "set" && (stringArg(input, "criteria_file") || stringArg(input, "request_file"))) {
+      throw new ToolInputError("intent set accepts criteria or criteria_text, not file paths");
+    }
     const args = ["intent", action, "--json"];
     if (Array.isArray(input.criteria)) {
       const lines = input.criteria.filter((item): item is string => typeof item === "string");
@@ -4282,6 +4291,7 @@ async function callIntent(input: JsonObject, cwd: string): Promise<ToolResult> {
     if (criteriaFile) args.push("--criteria", criteriaFile);
     const criteriaText = stringArg(input, "criteria_text");
     if (criteriaText) args.push("--criteria-text", criteriaText);
+    if (action === "set" && booleanArg(input, "replace")) args.push("--replace");
     const request = stringArg(input, "request");
     if (request) args.push("--request", request);
     const requestFile = stringArg(input, "request_file");
@@ -4892,6 +4902,9 @@ async function callSlop(input: JsonObject, cwd: string): Promise<ToolResult> {
 
 async function dispatchTool(name: string, input: JsonObject, cwd: string, readOnly: boolean): Promise<ToolResult> {
   if (readOnly) {
+    if (name === "intent" && stringArg(input, "action") === "set") {
+      throw new ToolInputError("intent set writes .oc-pilot/intent.json; start the MCP server with --allow-write");
+    }
     if (name === "receipt_create") {
       throw new ToolInputError("receipt_create writes a receipt and may run tests; start the MCP server with --allow-write");
     }

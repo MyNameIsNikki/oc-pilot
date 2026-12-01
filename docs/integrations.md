@@ -113,6 +113,15 @@ one or more checks could not run and must never be treated as a pass. Use
 `review` for explanatory model-backed analysis after the gate, or an individual
 tool when you specifically need its result schema.
 
+The full-profile `intent` tool keeps `check` and `sphinx` model-backed and adds
+`set` plus read-only `drift`. `set` stores criteria in
+`.oc-pilot/intent.json`; call it with `confirm: true` and run the MCP server with
+`--allow-write`. Pass criteria as `criteria` or `criteria_text`; `set` does not
+accept a caller-selected file path. Replacing a saved snapshot also requires
+`replace: true`. `drift` compares the saved HEAD and tracked-diff fingerprint;
+untracked files are excluded. A changed snapshot means criteria need review,
+not that any criterion passed or failed. The compact profile is unchanged.
+
 Flight tools: `flight_start` (name), `flight_exec` (command array, optional timeout), `flight_note` (text), `flight_checkpoint` (optional label), `flight_status`, `flight_grep` (text, optional id/bundle/limit/kind), `flight_list` (optional limit), `flight_show` (optional id/bundle/kind/last), `flight_verify` (optional id/all), `flight_end`, `flight_replay` (optional to/path), `flight_bisect` (command array, optional timeout), `flight_diff` (optional from/to/bundle), `flight_prove` (claim and command, optional id/timeout), `flight_compare` (two ids or bundles), `flight_html` (optional id/bundle), `flight_summary` (optional id/bundle), `flight_stats`, `flight_prune` (optional keep/older_than_days/dry_run), `flight_delete` (id, optional dry_run), `flight_restore` (label/commit, optional id/force/dry_run), `flight_export` (optional output/key/bundle), `flight_verify_bundle` (file, optional key). They are write tools except status/show/verify/diff/compare/html/stats/verify_bundle and require `--allow-write`.
 
 All tools return:
@@ -457,7 +466,7 @@ server. Add it to `~/.dsh/profiles/web/cordis.patch.yml`:
         serverName: oc_pilot
         transport: stdio
         command: npx
-        args: ['-y', 'oc-pilot@0.170.0', 'mcp', '--cwd', '/absolute/path/to/project']
+        args: ['-y', 'oc-pilot@0.171.0', 'mcp', '--cwd', '/absolute/path/to/project']
         toolCallTimeoutMs: 300000
 ```
 
@@ -553,7 +562,7 @@ The repository also ships a composite action, so the whole gate is:
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0
-- uses: MyNameIsNikki/oc-pilot@v0.170.0
+- uses: MyNameIsNikki/oc-pilot@v0.171.0
   with:
     command: scan
     args: --base origin/${{ github.base_ref }} --fail-on-secrets
@@ -650,7 +659,7 @@ The repository ships `.pre-commit-hooks.yaml`, so the standard
 ```yaml
 repos:
   - repo: https://github.com/MyNameIsNikki/oc-pilot
-    rev: v0.170.0
+    rev: v0.171.0
     hooks:
       - id: oc-pilot-secrets  # oc-pilot scan --staged
       - id: oc-pilot-review   # oc-pilot review --staged --fail-on critical --fail-on-secrets
