@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.170.0
+
+- Add persisted Intent Compiler criteria with stable IDs and explicit drift review against the saved HEAD and tracked diff; preserve model-backed checks as the only satisfaction verdict.
+- Harden receipt loading with a 16 MiB descriptor-bounded read and regular-file identity checks.
+- Full test suite: 952 passed, 1 platform-specific skip; version 0.170.0.
+
 ## 0.169.0
 
 - Validate receipt JSON structure before downstream verification, rejecting malformed nested evidence safely while preserving compatibility with legacy optional fields.

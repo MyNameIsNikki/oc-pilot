@@ -6,9 +6,11 @@ import {
   buildIntentPrompt,
   buildSphinxPrompt,
   evaluateIntent,
+  inspectIntentDrift,
   parseCriteria,
   parseIntentResults,
   parseSphinxReport,
+  saveIntent,
   type IntentReport,
   type SphinxReport,
 } from "../core/intent.js";
@@ -32,20 +34,27 @@ const OPTIONS: OptionSpec = withCommon({
   unstaged: { type: "boolean" },
   base: { type: "string" },
   "include-untracked": { type: "boolean" },
+  replace: { type: "boolean" },
 });
 
 const HELP = `Использование:
+  oc-pilot intent set --criteria criteria.md [--replace]
+  oc-pilot intent drift [--json]
   oc-pilot intent check --criteria criteria.md [опции diff]
   oc-pilot intent sphinx --request "текст задачи"
 
+set сохраняет критерии и git baseline в .oc-pilot/intent.json; перезапись
+требует явного --replace. drift сравнивает HEAD и diff с baseline и только
+помечает критерии для повторной проверки; он не утверждает, что критерии met.
 check проверяет критерии приёмки против diff: met, partial, unmet,
 unverifiable. sphinx допрашивает требования до кода и печатает вопросы,
 допущения и тестируемые критерии.
-Модель обязательна; детерминированных проверок здесь нет.
+check и sphinx используют модель; set и drift работают локально.
 
 Опции:
       --criteria <file>      файл с критериями (check)
       --criteria-text <text> критерии текстом (check)
+      --replace              явно заменить сохранённый intent (set)
       --request <text>       текст задачи (sphinx)
       --request-file <file>  файл с задачей (sphinx)
       --context <text>       дополнительный контекст
@@ -69,6 +78,8 @@ ${COMMON_HELP}
   2  ошибка модели
 
 Примеры:
+  oc-pilot intent set --criteria docs/acceptance.md
+  oc-pilot intent drift --json
   oc-pilot intent check --criteria docs/acceptance.md --staged
   oc-pilot intent check --criteria-text "- [ ] reset token expires" --base main
   oc-pilot intent sphinx --request "добавить сброс пароля по email"`;
@@ -114,13 +125,46 @@ export async function runIntent(argv: string[]): Promise<number> {
   }
 
   const subcommand = positionals[0] ?? "check";
-  if (subcommand !== "check" && subcommand !== "sphinx") {
+  if (!["check", "sphinx", "set", "drift"].includes(subcommand)) {
     throw new PilotError("Неизвестная подкоманда intent", {
-      hint: "Доступно: check, sphinx.",
+      hint: "Доступно: set, drift, check, sphinx.",
       exitCode: 2,
     });
   }
   const ctx = resolveContext(values);
+
+  if (subcommand === "set") {
+    const criteriaFile = asString(values, "criteria");
+    const criteriaText = criteriaFile
+      ? readTextFile(ctx.cwd, criteriaFile)
+      : (asString(values, "criteria-text") ?? "");
+    const source = criteriaFile ?? "criteria-text";
+    const stored = saveIntent(ctx.cwd, criteriaText, source, asBoolean(values, "replace"));
+    const report = {
+      status: "saved",
+      path: ".oc-pilot/intent.json",
+      baselineCommit: stored.baselineCommit,
+      criteria: stored.criteria,
+      message: "Критерии сохранены. Это запись намерения, а не оценка их выполнения.",
+    };
+    writeOutput(ctx.flags.json ? JSON.stringify(report, null, 2) :
+      `Intent saved\nBaseline: ${stored.baselineCommit}\nCriteria: ${stored.criteria.length}\n${report.message}\n`);
+    return 0;
+  }
+
+  if (subcommand === "drift") {
+    const report = inspectIntentDrift(ctx.cwd);
+    writeOutput(ctx.flags.json ? JSON.stringify(report, null, 2) : [
+      `Intent drift: ${report.status}`,
+      `Baseline: ${report.baselineCommit}`,
+      `Current: ${report.currentCommit ?? "unavailable"}`,
+      ...report.criteria.map((criterion) => `  [${criterion.status}] ${criterion.id} ${criterion.text}`),
+      report.message,
+      "Выполненность критериев не оценивалась. Используйте intent check для модельной проверки diff.",
+      "",
+    ].join("\n"));
+    return report.status === "unavailable" ? 2 : report.status === "changed" ? 1 : 0;
+  }
 
   if (subcommand === "sphinx") {
     const requestFile = asString(values, "request-file");

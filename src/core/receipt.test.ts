@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -294,6 +294,36 @@ test("readReceipt rejects malformed nested fields instead of casting them", () =
       writeFileSync(path, JSON.stringify(receipt), "utf8");
       assert.throws(() => readReceipt(path), /Не удалось прочитать квитанцию/);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("readReceipt rejects oversized files before parsing JSON", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-large-receipt-"));
+  const path = join(dir, "receipt.json");
+  try {
+    writeFileSync(path, "{}", "utf8");
+    truncateSync(path, 16 * 1024 * 1024 + 1);
+    assert.throws(() => readReceipt(path), /Не удалось прочитать квитанцию/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("readReceipt rejects symlink paths instead of following them", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-receipt-link-"));
+  const target = join(dir, "target.json");
+  const link = join(dir, "receipt.json");
+  try {
+    writeFileSync(target, JSON.stringify(buildReceipt(body(null))), "utf8");
+    try {
+      symlinkSync(target, link, "file");
+    } catch {
+      t.skip("symlink creation is unavailable");
+      return;
+    }
+    assert.throws(() => readReceipt(link), /Не удалось прочитать квитанцию/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

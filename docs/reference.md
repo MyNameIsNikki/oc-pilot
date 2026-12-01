@@ -979,7 +979,7 @@ Tools: `review`, `invariants`, `test_fix`, `fix`, `test_gen`, `docgen`, `custom`
 
 `mitosis` makes a large diff reviewable: `mitosis plan --strategy dir|file|type` partitions the change into an ordered commit sequence, and `mitosis apply --confirm` replays it in a shadow worktree, commits each group, optionally runs the test command after every commit, and exposes the result as a branch plus patch files in `.oc-pilot/mitosis`. Config changes come first, then source, tests and docs. If a commit fails tests, the branch stops there for inspection; a skipped test run is reported as skipped, not as a pass.
 
-`intent` checks the change against the acceptance criteria: `intent check --criteria docs/acceptance.md` returns `met`, `partial`, `unmet` or `unverifiable` per criterion with evidence from the diff, and exits 1 on `unmet`. `intent sphinx --request "..."` runs before code: it lists missing questions, hidden assumptions and testable criteria, and prints `[REQUIREMENTS AMBIGUOUS]` when the request leaves decisions open. Both modes are model-backed; `met` means the diff supports the criterion, not that the feature is correct in production.
+`intent set --criteria docs/acceptance.md` saves up to 30 acceptance criteria and the current committed HEAD plus tracked diff fingerprint in `.oc-pilot/intent.json`; untracked files are excluded, and replacing the snapshot requires `--replace`. `intent drift` compares that snapshot with the current HEAD and tracked diff and flags all criteria for re-review if either changed. It does not decide whether any criterion is satisfied; use `intent check --criteria docs/acceptance.md` for a model-backed, evidence-bearing assessment (`met`, `partial`, `unmet` or `unverifiable`). `intent sphinx --request "..."` runs before code to surface questions, assumptions and testable criteria. A `met` result means the diff supports the criterion, not that the feature is correct in production.
 
 `scalpel` fixes a failure with the smallest change: give it a failing log (`--log`) or a command that reproduces the failure, and it asks the model for a minimal patch, applies the current diff plus the patch in a shadow worktree, runs the tests, and reports the blast radius — the symbols and references the patch touches. `[SCALPEL FIXED]` means the tests pass in the shadow; `--apply` writes the proven patch to the worktree. A rejected patch is never applied.
 
@@ -1042,7 +1042,7 @@ Start the server manually with an explicit project directory:
 ```bash
 oc-pilot-mcp --cwd /absolute/path/to/project
 # pinned for reproducibility:
-npx -y oc-pilot@0.169.0 mcp --cwd /absolute/path/to/project
+npx -y oc-pilot@0.170.0 mcp --cwd /absolute/path/to/project
 ```
 
 The `diff` and `log` tool arguments are text, not file paths. `paths` and `files` are project-relative and cannot escape the project directory. `context` is literal text, not an `@file` reference. `base` must be a git ref. `lang`, `fail_on`, `repo_context`, and `no_secret_scan` are available where the corresponding CLI command supports them.
@@ -1217,7 +1217,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MyNameIsNikki/oc-pilot@v0.169.0
+      - uses: MyNameIsNikki/oc-pilot@v0.170.0
         with:
           command: scan
           args: --base origin/${{ github.base_ref }} --fail-on-secrets
@@ -1240,7 +1240,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install -g oc-pilot@0.169.0
+      - run: npm install -g oc-pilot@0.170.0
       - run: oc-pilot scan --base origin/${{ github.base_ref }}
       - run: oc-pilot review --base origin/${{ github.base_ref }} --fail-on warning --fail-on-secrets --github
         env:

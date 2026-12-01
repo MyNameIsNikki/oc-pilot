@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   buildIntentPrompt,
@@ -7,10 +11,29 @@ import {
   parseCriteria,
   parseIntentResults,
   parseSphinxReport,
+  saveIntent,
+  readPersistedIntent,
+  inspectIntentDrift,
   renderIntent,
   renderSphinx,
   type IntentCriterionResult,
 } from "./intent.js";
+
+function makeRepo(): string {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-intent-"));
+  const init = spawnSync("git", ["init", "-q"], { cwd: dir });
+  assert.equal(init.status, 0);
+  writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
+  assert.equal(spawnSync("git", ["add", "app.ts"], { cwd: dir }).status, 0);
+  assert.equal(spawnSync("git", ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "init"], { cwd: dir }).status, 0);
+  return dir;
+}
+
+function commitFile(dir: string, content: string): void {
+  writeFileSync(join(dir, "app.ts"), content, "utf8");
+  assert.equal(spawnSync("git", ["add", "app.ts"], { cwd: dir }).status, 0);
+  assert.equal(spawnSync("git", ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "change"], { cwd: dir }).status, 0);
+}
 
 test("parseCriteria accepts checklists, numbered lists and plain lines", () => {
   const text = [
@@ -114,4 +137,55 @@ test("renderIntent and renderSphinx return the rendered content", () => {
   const sphinx = parseSphinxReport('{"questions":["q"],"assumptions":[],"criteria":[]}');
   assert.ok(sphinx);
   assert.match(renderSphinx(sphinx), /Sphinx: ambiguous/);
+});
+
+test("persisted intent is stable, refuses implicit replacement, and reports drift without claiming completion", () => {
+  const dir = makeRepo();
+  try {
+    const first = saveIntent(dir, "- [ ] reset token expires\n- audit event is recorded");
+    const again = saveIntent(dir, "- [ ] reset token expires\n- audit event is recorded", "manual", true);
+    assert.deepEqual(first.criteria.map((item) => item.id), again.criteria.map((item) => item.id));
+    assert.deepEqual(readPersistedIntent(dir), again);
+    assert.equal(inspectIntentDrift(dir).status, "unchanged");
+    assert.throws(() => saveIntent(dir, "replacement criterion"), /Intent уже сохранён/);
+    const replaced = saveIntent(dir, "replacement criterion", "manual", true);
+    assert.equal(replaced.criteria.length, 1);
+    assert.equal(readPersistedIntent(dir).criteria[0]?.text, "replacement criterion");
+
+    saveIntent(dir, "reset token expires", "manual", true);
+    commitFile(dir, "export const value = 2;\n");
+    const drift = inspectIntentDrift(dir);
+    assert.equal(drift.status, "changed");
+    assert.equal(drift.criteria[0]?.status, "needs_review");
+    assert.match(drift.message, /повторно проверьте/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("persisted intent detects working diff changes and rejects malformed or oversized state", () => {
+  const dir = makeRepo();
+  try {
+    saveIntent(dir, "reset token expires");
+    writeFileSync(join(dir, "app.ts"), "export const value = 3;\n", "utf8");
+    assert.equal(inspectIntentDrift(dir).status, "changed");
+
+    const intentFile = join(dir, ".oc-pilot", "intent.json");
+    writeFileSync(intentFile, "{\"version\":99}", "utf8");
+    assert.throws(() => readPersistedIntent(dir), /сохранённый Intent/);
+    writeFileSync(intentFile, "x".repeat(128 * 1024 + 1), "utf8");
+    assert.throws(() => readPersistedIntent(dir), /сохранённый Intent/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("persisted intent requires a committed HEAD", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-intent-unborn-"));
+  try {
+    assert.equal(spawnSync("git", ["init", "-q"], { cwd: dir }).status, 0);
+    assert.throws(() => saveIntent(dir, "reset token expires"), /Intent|HEAD/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -6,7 +6,7 @@ import {
   sign,
   verify,
 } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import type { DiffStats } from "../types.js";
 import { PilotError } from "./errors.js";
@@ -272,6 +272,7 @@ export function saveReceipt(cwd: string, receipt: Receipt, outputPath?: string):
 }
 
 const PREFLIGHT_CHECK_IDS = new Set<string>(REQUIRED_PREFLIGHT_CHECKS);
+const MAX_RECEIPT_BYTES = 16 * 1024 * 1024;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -334,13 +335,37 @@ export function readReceipt(path: string): Receipt {
     });
   }
   let parsed: unknown;
+  let fd: number | undefined;
   try {
-    parsed = JSON.parse(readFileSync(path, "utf8"));
+    const pathInfo = lstatSync(path);
+    if (!pathInfo.isFile()) throw new Error("receipt is not a regular file");
+    fd = openSync(path, "r");
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.dev !== pathInfo.dev || info.ino !== pathInfo.ino || info.size > MAX_RECEIPT_BYTES) {
+      throw new Error("receipt exceeds size limit");
+    }
+    const bytes = Buffer.allocUnsafe(MAX_RECEIPT_BYTES + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const read = readSync(fd, bytes, length, bytes.length - length, null);
+      if (read === 0) break;
+      length += read;
+    }
+    if (length > MAX_RECEIPT_BYTES) throw new Error("receipt exceeds size limit");
+    parsed = JSON.parse(bytes.subarray(0, length).toString("utf8"));
   } catch {
     throw new PilotError(`Не удалось прочитать квитанцию: ${path}`, {
-      hint: "Файл повреждён или это не JSON.",
+      hint: "Файл повреждён, не является обычным файлом, превышает лимит 16 МиБ или это не JSON.",
       exitCode: 2,
     });
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        // Do not mask the parse/validation result with a best-effort close error.
+      }
+    }
   }
   if (!isReceipt(parsed)) {
     throw new PilotError(`Не удалось прочитать квитанцию: ${path}`, {

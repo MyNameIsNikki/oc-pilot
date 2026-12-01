@@ -942,7 +942,7 @@ ZCode импортирует серверы из Claude Code, Codex, OpenCode и
 
 `mitosis` делает большой diff обозримым: `mitosis plan --strategy dir|file|type` разбивает изменение на упорядоченную последовательность коммитов, а `mitosis apply --confirm` проигрывает её в shadow worktree, коммитит каждую группу, по желанию запускает тестовую команду после каждого коммита и оставляет результат веткой и патчами в `.oc-pilot/mitosis`. Сначала идут конфиги, затем исходники, тесты и документация. Если коммит падает на тестах, ветка останавливается на нём для разбора; пропущенный прогон тестов считается skipped, а не pass.
 
-`intent` проверяет изменение против критериев приёмки: `intent check --criteria docs/acceptance.md` возвращает `met`, `partial`, `unmet` или `unverifiable` по каждому критерию с доказательством из diff и выходит с кодом 1 при `unmet`. `intent sphinx --request "..."` работает до кода: показывает недостающие вопросы, скрытые допущения и тестируемые критерии, а при открытых решениях печатает `[REQUIREMENTS AMBIGUOUS]`. Оба режима используют модель; `met` означает, что diff поддерживает критерий, а не что фича правильна в продакшене.
+`intent set --criteria docs/acceptance.md` сохраняет до 30 критериев, текущий commit HEAD и fingerprint отслеживаемого diff в `.oc-pilot/intent.json`; неотслеживаемые файлы исключены, для замены нужен `--replace`. `intent drift` сравнивает сохранённый snapshot с текущими HEAD и отслеживаемым diff и помечает критерии для повторной проверки, если что-либо изменилось. Эта команда не решает, выполнен ли критерий; для оценки с доказательствами используйте модельную `intent check --criteria docs/acceptance.md` (`met`, `partial`, `unmet`, `unverifiable`). `intent sphinx --request "..."` выявляет вопросы, допущения и тестируемые критерии до начала работы. `met` означает, что diff поддерживает критерий, а не что фича правильна в продакшене.
 
 `scalpel` чинит падение минимальным изменением: передайте лог (`--log`) или команду, которая воспроизводит сбой, и он просит модель написать минимальный патч, применяет текущий diff и патч в shadow worktree, запускает тесты и показывает blast radius — символы и ссылки, которые задевает патч. `[SCALPEL FIXED]` означает, что тесты в shadow проходят; `--apply` записывает доказанный патч в рабочее дерево. Отклонённый патч никогда не применяется.
 
@@ -993,7 +993,7 @@ ZCode импортирует серверы из Claude Code, Codex, OpenCode и
 ```bash
 oc-pilot-mcp --cwd "C:\path\to\project"
 # версия зафиксирована для воспроизводимости:
-npx -y oc-pilot@0.169.0 mcp --cwd "C:\path\to\project"
+npx -y oc-pilot@0.170.0 mcp --cwd "C:\path\to\project"
 ```
 
 Пример для Claude Code (`.mcp.json`):
@@ -1065,7 +1065,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MyNameIsNikki/oc-pilot@v0.169.0
+      - uses: MyNameIsNikki/oc-pilot@v0.170.0
         with:
           command: scan
           args: --base origin/${{ github.base_ref }} --fail-on-secrets
