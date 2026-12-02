@@ -12,7 +12,7 @@ derived from the actual diff, in the repository's own style.
 ## Setup
 
 ```bash
-npm i -g oc-pilot@0.173.7
+npm i -g oc-pilot@0.173.8
 ```
 
 ## Workflow

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.8
+
+- Carry polygraph regex-start context across diff lines for return and control-condition statements without leaking past ordinary statements.
+- Full test suite: 969 passed, 1 platform-specific skip; version 0.173.8.
+
 ## 0.173.7
 
 - Recognize regex literals after `else` and `do` statement prefixes so assertion-like pattern text is not mistaken for test evidence.

@@ -110,6 +110,7 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
   const templateExpressionBraceDepthByPath = new Map<string, number[]>();
   const templateExpressionQuoteByPath = new Map<string, Array<"'" | '"' | undefined>>();
   const nestedTemplateByPath = new Map<string, boolean[]>();
+  const regexPrefixByPath = new Map<string, string>();
   const assertions: AddedLine[] = [];
   for (const line of lines) {
     if (!isTestFile(line.path)) continue;
@@ -119,7 +120,7 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
     const templateExpressionBraceDepth = templateExpressionBraceDepthByPath.get(line.path) ?? [];
     const templateExpressionQuote = templateExpressionQuoteByPath.get(line.path) ?? [];
     const nestedTemplate = nestedTemplateByPath.get(line.path) ?? [];
-    let masked = "";
+    let masked = regexPrefixByPath.get(line.path) ?? "";
     let quote: "'" | '"' | undefined;
     let escaped = false;
     for (let index = 0; index < line.text.length; index += 1) {
@@ -259,6 +260,12 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
     templateExpressionBraceDepthByPath.set(line.path, templateExpressionBraceDepth);
     templateExpressionQuoteByPath.set(line.path, templateExpressionQuote);
     nestedTemplateByPath.set(line.path, nestedTemplate);
+    const trailingCode = masked.trimEnd();
+    if (
+      /\b(?:return|throw|case|delete|void|typeof|yield|await|else|do)\s*$|=>\s*$/.test(trailingCode) ||
+      isControlStatementBodyPrefix(trailingCode)
+    ) regexPrefixByPath.set(line.path, trailingCode);
+    else regexPrefixByPath.delete(line.path);
     if (TEST_ASSERTION_PATTERN.test(masked)) assertions.push(line);
   }
   return assertions;

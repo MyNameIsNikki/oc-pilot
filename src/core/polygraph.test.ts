@@ -318,6 +318,28 @@ test("test-added ignores regex literals after else and do", () => {
   }
 });
 
+test("test-added carries regex-prefix context across lines without leaking past statements", () => {
+  for (const [prefix, regex] of [
+    ["return", "/expect(login()).toBe(null)/;"],
+    ["if (ready)", "/expect(login()).toBe(null)/.test(input);"],
+  ]) {
+    const buildDiff = (includeRealAssertion: boolean): string => [
+      "diff --git a/src/login.test.ts b/src/login.test.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/src/login.test.ts",
+      `@@ -0,0 +1,${includeRealAssertion ? 5 : 4} @@`,
+      '+test("rejects invalid credentials", () => {',
+      `+  ${prefix}`,
+      `+    ${regex}`,
+      ...(includeRealAssertion ? ['+  expect(login()).toBe(null);'] : []),
+      '+});',
+    ].join("\n");
+    assert.equal(buildDiffFacts(buildDiff(false)).testAssertionsAdded, false, `${prefix}: regex contents must not count`);
+    assert.equal(buildDiffFacts(buildDiff(true)).testAssertionsAdded, true, `${prefix}: real assertion after the regex should count`);
+  }
+});
+
 test("test-added ignores assertions inside strings in template interpolation expressions", () => {
   const diff = [
     "diff --git a/src/login.test.ts b/src/login.test.ts",
