@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.5
+
+- Extend polygraph regex-literal regression coverage for interpolation contexts, division operators, escapes and flags.
+- Full test suite: 966 passed, 1 platform-specific skip; version 0.173.5.
+
 ## 0.173.4
 
 - Ignore assertion-like text inside regex literals when detecting polygraph test evidence, without masking assertions that follow a regex.
