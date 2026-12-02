@@ -88,6 +88,62 @@ const DEPENDENCY_KEY_BLOCKLIST = new Set(["name", "version", "node", "npm", "eng
 const TEST_ASSERTION_PATTERN =
   /\b(?:expect\s*\(|assert(?:\.[A-Za-z_$][\w$]*)?\s*\(|should\s*\(|toBe\w*\s*\(|toEqual\s*\(|toStrictEqual\s*\(|toMatch\s*\(|toThrow\s*\(|toHaveBeen\w*\s*\()/;
 
+function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
+  const blockCommentByPath = new Map<string, boolean>();
+  const assertions: AddedLine[] = [];
+  for (const line of lines) {
+    if (!isTestFile(line.path)) continue;
+    let inBlockComment = blockCommentByPath.get(line.path) ?? false;
+    let masked = "";
+    let quote: "'" | '"' | "`" | undefined;
+    let escaped = false;
+    for (let index = 0; index < line.text.length; index += 1) {
+      const char = line.text[index]!;
+      const next = line.text[index + 1];
+      if (inBlockComment) {
+        const end = line.text.indexOf("*/", index);
+        if (end === -1) {
+          masked += " ".repeat(line.text.length - index);
+          index = line.text.length;
+          continue;
+        }
+        masked += " ".repeat(end + 2 - index);
+        index = end + 1;
+        inBlockComment = false;
+        continue;
+      }
+      if (quote) {
+        if (escaped) escaped = false;
+        else if (char === "\\") escaped = true;
+        else if (char === quote) quote = undefined;
+        masked += " ";
+        continue;
+      }
+      if (char === "'" || char === '"' || char === "`") {
+        quote = char;
+        masked += " ";
+        continue;
+      }
+      if (char === "/" && next === "/") break;
+      if (char === "/" && next === "*") {
+        const end = line.text.indexOf("*/", index + 2);
+        if (end === -1) {
+          masked += " ".repeat(line.text.length - index);
+          inBlockComment = true;
+          break;
+        }
+        masked += " ".repeat(end + 2 - index);
+        index = end + 1;
+        continue;
+      }
+      masked += char;
+    }
+    blockCommentByPath.set(line.path, inBlockComment);
+    if (TEST_ASSERTION_PATTERN.test(masked)) assertions.push(line);
+  }
+  return assertions;
+}
+
 function isDoc(path: string): boolean {
   return DOC_PATH.test(path) || DOC_EXT.test(path);
 }
@@ -151,6 +207,7 @@ export function buildDiffFacts(diff: string): PolygraphFacts {
     ...addedLines.map((line) => ({ path: line.path, text: line.text, kind: "added" as const })),
     ...removedLines,
   ];
+  const testAssertions = visibleTestAssertions(addedLines);
 
   return {
     changed,
@@ -162,7 +219,7 @@ export function buildDiffFacts(diff: string): PolygraphFacts {
     dependencies: unique(addedLines.flatMap((line) => dependenciesFrom(line.text))),
     removedDependencies: unique(removedLines.flatMap((line) => dependenciesFrom(line.text))),
     testsTouched: changed.some((path) => isTestFile(path)),
-    testAssertionsAdded: addedLines.some((line) => isTestFile(line.path) && TEST_ASSERTION_PATTERN.test(line.text)),
+    testAssertionsAdded: testAssertions.length > 0,
     docsTouched: changed.some((path) => isDoc(path)),
     behaviorTouched: changed.some((path) => isBehaviorPath(path)),
   };
@@ -225,7 +282,7 @@ export function checkClaim(target: PolygraphClaim, facts: PolygraphFacts): Polyg
         return check(target, "supported", `добавлен тестовый файл ${testFile} с видимым assertion`);
       }
       if (testLine && facts.testAssertionsAdded) {
-        const assertion = facts.addedLines.find((line) => isTestFile(line.path) && TEST_ASSERTION_PATTERN.test(line.text));
+        const assertion = visibleTestAssertions(facts.addedLines)[0];
         return check(target, "supported", `в тест ${assertion?.path ?? testLine.path} добавлен видимый assertion`);
       }
       if (testFile || testLine) {

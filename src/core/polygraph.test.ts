@@ -142,6 +142,29 @@ test("test-added requires a visible assertion, and security improvements remain 
   assert.match(securityCheck.evidence, /нельзя доказать улучшение безопасности/);
 });
 
+test("test-added does not treat comments or string literals as visible assertions", () => {
+  for (const apparentAssertions of [
+    ['+// expect(login({ password: "wrong" })).toBe(null);'],
+    ['+const example = "expect(login()).toBe(null)";'],
+    ['+/* assert.equal(login(), null); */'],
+    ['+/*', '+ expect(login()).toBe(null);', '+*/'],
+  ]) {
+    const diff = [
+      "diff --git a/src/login.test.ts b/src/login.test.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/src/login.test.ts",
+      `@@ -0,0 +1,${apparentAssertions.length + 2} @@`,
+      '+test("rejects invalid credentials", () => {',
+      ...apparentAssertions,
+      '+});',
+    ].join("\n");
+    const facts = buildDiffFacts(diff);
+    assert.equal(facts.testAssertionsAdded, false, apparentAssertions.join("\n"));
+    assert.equal(checkClaim(claim("test-added", "adds a regression test"), facts).status, "unverifiable");
+  }
+});
+
 test("evaluatePolygraph reports contradicted claims with evidence", () => {
   const report = evaluatePolygraph(
     FULL_DIFF,
