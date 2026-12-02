@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.2
+
+- Ignore assertions in template literal text while recognizing executable assertions inside interpolation expressions for polygraph test evidence.
+- Full test suite: 958 passed, 1 platform-specific skip; version 0.173.2.
+
 ## 0.173.1
 
 - Ignore assertions inside comments and string literals when polygraph evaluates whether a test-added claim has visible test evidence.

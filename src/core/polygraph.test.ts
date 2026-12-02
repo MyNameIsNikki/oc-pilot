@@ -146,6 +146,8 @@ test("test-added does not treat comments or string literals as visible assertion
   for (const apparentAssertions of [
     ['+// expect(login({ password: "wrong" })).toBe(null);'],
     ['+const example = "expect(login()).toBe(null)";'],
+    ['+const example = `expect(login()).toBe(null)`;'],
+    ['+const example = `', '+expect(login()).toBe(null);', '+`;'],
     ['+/* assert.equal(login(), null); */'],
     ['+/*', '+ expect(login()).toBe(null);', '+*/'],
   ]) {
@@ -163,6 +165,36 @@ test("test-added does not treat comments or string literals as visible assertion
     assert.equal(facts.testAssertionsAdded, false, apparentAssertions.join("\n"));
     assert.equal(checkClaim(claim("test-added", "adds a regression test"), facts).status, "unverifiable");
   }
+});
+
+test("test-added recognizes assertions in template interpolation expressions", () => {
+  const diff = [
+    "diff --git a/src/login.test.ts b/src/login.test.ts",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/src/login.test.ts",
+    "@@ -0,0 +1,3 @@",
+    '+test("rejects invalid credentials", () => {',
+    '+  const diagnostic = `result: ${expect(login({ password: "wrong" })).toBe(null)}`;',
+    '+});',
+  ].join("\n");
+  const facts = buildDiffFacts(diff);
+  assert.equal(facts.testAssertionsAdded, true);
+  assert.equal(checkClaim(claim("test-added", "adds a regression test"), facts).status, "supported");
+});
+
+test("test-added ignores assertions inside strings in template interpolation expressions", () => {
+  const diff = [
+    "diff --git a/src/login.test.ts b/src/login.test.ts",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/src/login.test.ts",
+    "@@ -0,0 +1,3 @@",
+    '+test("rejects invalid credentials", () => {',
+    '+  const diagnostic = `result: ${format("expect(login()).toBe(null)")}`;',
+    '+});',
+  ].join("\n");
+  assert.equal(buildDiffFacts(diff).testAssertionsAdded, false);
 });
 
 test("evaluatePolygraph reports contradicted claims with evidence", () => {

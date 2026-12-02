@@ -90,12 +90,20 @@ const TEST_ASSERTION_PATTERN =
 
 function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
   const blockCommentByPath = new Map<string, boolean>();
+  const templateByPath = new Map<string, boolean>();
+  const templateExpressionDepthByPath = new Map<string, number>();
+  const templateExpressionBraceDepthByPath = new Map<string, number[]>();
+  const templateExpressionQuoteByPath = new Map<string, Array<"'" | '"' | undefined>>();
   const assertions: AddedLine[] = [];
   for (const line of lines) {
     if (!isTestFile(line.path)) continue;
     let inBlockComment = blockCommentByPath.get(line.path) ?? false;
+    let inTemplate = templateByPath.get(line.path) ?? false;
+    let templateExpressionDepth = templateExpressionDepthByPath.get(line.path) ?? 0;
+    const templateExpressionBraceDepth = templateExpressionBraceDepthByPath.get(line.path) ?? [];
+    const templateExpressionQuote = templateExpressionQuoteByPath.get(line.path) ?? [];
     let masked = "";
-    let quote: "'" | '"' | "`" | undefined;
+    let quote: "'" | '"' | undefined;
     let escaped = false;
     for (let index = 0; index < line.text.length; index += 1) {
       const char = line.text[index]!;
@@ -112,6 +120,36 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
         inBlockComment = false;
         continue;
       }
+      if (inTemplate) {
+        if (templateExpressionDepth === 0) {
+          if (escaped) escaped = false;
+          else if (char === "\\") escaped = true;
+          else if (char === "`") inTemplate = false;
+          else if (char === "$" && next === "{") {
+            templateExpressionDepth = 1;
+            masked += "  ";
+            index += 1;
+            continue;
+          }
+          masked += " ";
+          continue;
+        }
+        const expressionQuote = templateExpressionQuote[templateExpressionDepth - 1];
+        if (expressionQuote) {
+          if (escaped) escaped = false;
+          else if (char === "\\") escaped = true;
+          else if (char === expressionQuote) {
+            templateExpressionQuote[templateExpressionDepth - 1] = undefined;
+          }
+          masked += " ";
+          continue;
+        }
+        if (char === "`" && !escaped) {
+          inTemplate = false;
+          masked += " ";
+          continue;
+        }
+      }
       if (quote) {
         if (escaped) escaped = false;
         else if (char === "\\") escaped = true;
@@ -119,10 +157,36 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
         masked += " ";
         continue;
       }
-      if (char === "'" || char === '"' || char === "`") {
-        quote = char;
+      if (inTemplate && templateExpressionDepth > 0 && (char === "'" || char === '"')) {
+        templateExpressionQuote[templateExpressionDepth - 1] = char;
+        escaped = false;
         masked += " ";
         continue;
+      }
+      if (char === "'" || char === '"' || char === "`") {
+        if (char === "`") {
+          inTemplate = true;
+          templateExpressionDepth = 0;
+        } else quote = char;
+        masked += " ";
+        continue;
+      }
+      if (inTemplate && templateExpressionDepth > 0) {
+        if (char === "{") {
+          templateExpressionBraceDepth[templateExpressionDepth - 1] =
+            (templateExpressionBraceDepth[templateExpressionDepth - 1] ?? 0) + 1;
+        } else if (char === "}") {
+          const nestedBraces = templateExpressionBraceDepth[templateExpressionDepth - 1] ?? 0;
+          if (nestedBraces > 0) {
+            templateExpressionBraceDepth[templateExpressionDepth - 1] = nestedBraces - 1;
+          } else {
+            templateExpressionDepth -= 1;
+            if (templateExpressionDepth === 0) {
+              masked += " ";
+              continue;
+            }
+          }
+        }
       }
       if (char === "/" && next === "/") break;
       if (char === "/" && next === "*") {
@@ -139,6 +203,10 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
       masked += char;
     }
     blockCommentByPath.set(line.path, inBlockComment);
+    templateByPath.set(line.path, inTemplate);
+    templateExpressionDepthByPath.set(line.path, templateExpressionDepth);
+    templateExpressionBraceDepthByPath.set(line.path, templateExpressionBraceDepth);
+    templateExpressionQuoteByPath.set(line.path, templateExpressionQuote);
     if (TEST_ASSERTION_PATTERN.test(masked)) assertions.push(line);
   }
   return assertions;
