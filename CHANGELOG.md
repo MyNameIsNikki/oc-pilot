@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.10
+
+- Document Intent assessment receipt output in the CLI reference and oc-pilot skill, including the separation from test and preflight evidence.
+- Full test suite: 972 passed, 1 platform-specific skip; version 0.173.10.
+
 ## 0.173.9
 
 - Add opt-in Intent assessment receipts linked to saved canonical criterion IDs and the checked diff; keep drift, tests and preflight distinct from Intent satisfaction.

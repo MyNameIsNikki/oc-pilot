@@ -175,6 +175,7 @@ test("skills use only documented flags", () => {
     "--coverage-file",
     "--criteria",
     "--criteria-text",
+    "--receipt-out",
     "--cwd",
     "--depth",
     "--days",

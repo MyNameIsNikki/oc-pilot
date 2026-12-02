@@ -132,6 +132,7 @@ oc-pilot vaccine run
 oc-pilot mitosis plan --strategy type
 oc-pilot mitosis apply --staged --confirm --branch oc-pilot/split
 oc-pilot intent check --criteria docs/acceptance.md --staged
+oc-pilot intent check --criteria docs/acceptance.md --staged --receipt-out intent-receipt.json
 oc-pilot intent sphinx --request "what to build"
 oc-pilot scalpel --log test-failure.log
 oc-pilot scalpel --command "npm test" --apply
