@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.6
+
+- Recognize regex literals after control-statement conditions as non-code evidence while preserving actual assertions in those statement bodies.
+- Full test suite: 967 passed, 1 platform-specific skip; version 0.173.6.
+
 ## 0.173.5
 
 - Extend polygraph regex-literal regression coverage for interpolation contexts, division operators, escapes and flags.

@@ -88,6 +88,21 @@ const DEPENDENCY_KEY_BLOCKLIST = new Set(["name", "version", "node", "npm", "eng
 const TEST_ASSERTION_PATTERN =
   /\b(?:expect\s*\(|assert(?:\.[A-Za-z_$][\w$]*)?\s*\(|should\s*\(|toBe\w*\s*\(|toEqual\s*\(|toStrictEqual\s*\(|toMatch\s*\(|toThrow\s*\(|toHaveBeen\w*\s*\()/;
 
+function isControlStatementBodyPrefix(masked: string): boolean {
+  const end = masked.trimEnd();
+  if (!end.endsWith(")")) return false;
+  let depth = 0;
+  let open = -1;
+  for (let index = end.length - 1; index >= 0; index -= 1) {
+    if (end[index] === ")") depth += 1;
+    else if (end[index] === "(" && --depth === 0) {
+      open = index;
+      break;
+    }
+  }
+  return open >= 0 && /\b(?:if|while|for|with|switch|catch)\s*$/.test(end.slice(0, open));
+}
+
 function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
   const blockCommentByPath = new Map<string, boolean>();
   const templateByPath = new Map<string, boolean>();
@@ -215,7 +230,8 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
       }
       if (
         char === "/" &&
-        /(?:^|[=(:,!&|?;{}[\]])\s*$|\b(?:return|throw|case|delete|void|typeof|yield|await)\s*$|=>\s*$/.test(masked)
+        (/(?:^|=|\(|,|:|!|&|\||\?|;|\{|\}|\[|\])\s*$|\b(?:return|throw|case|delete|void|typeof|yield|await)\s*$|=>\s*$/.test(masked) ||
+          isControlStatementBodyPrefix(masked))
       ) {
         let inCharacterClass = false;
         let escapedRegexChar = false;
