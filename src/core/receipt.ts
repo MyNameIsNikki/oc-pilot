@@ -493,7 +493,11 @@ export function renderReceipt(receipt: Receipt, savedPath?: string): string {
   }
 
   const failed = receipt.preflight.checks.filter((check) => check.status === "fail").length;
-  const verdict = receipt.preflight.status === "pass" ? "пройден" : "провален";
+  const preflightNotRun = receipt.preflight.checks.length > 0 &&
+    receipt.preflight.checks.every((check) => check.status === "skip");
+  const verdict = preflightNotRun
+    ? "не запускался"
+    : receipt.preflight.status === "pass" ? "пройден" : "провален";
   lines.push(`Preflight: ${verdict} — проверок с замечаниями: ${failed} из ${receipt.preflight.checks.length}`);
   if (receipt.intentAssessment) {
     const counts = { met: 0, partial: 0, unmet: 0, unverifiable: 0 };

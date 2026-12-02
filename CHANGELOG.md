@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.11
+
+- Render receipts with every preflight check skipped as 'not run' rather than implying that preflight passed.
+- Full test suite: 973 passed, 1 platform-specific skip; version 0.173.11.
+
 ## 0.173.10
 
 - Document Intent assessment receipt output in the CLI reference and oc-pilot skill, including the separation from test and preflight evidence.
