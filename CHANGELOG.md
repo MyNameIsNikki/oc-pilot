@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.7
+
+- Recognize regex literals after `else` and `do` statement prefixes so assertion-like pattern text is not mistaken for test evidence.
+- Full test suite: 968 passed, 1 platform-specific skip; version 0.173.7.
+
 ## 0.173.6
 
 - Recognize regex literals after control-statement conditions as non-code evidence while preserving actual assertions in those statement bodies.

@@ -299,6 +299,25 @@ test("test-added ignores regex literals in control statement bodies", () => {
   }
 });
 
+test("test-added ignores regex literals after else and do", () => {
+  for (const regexLine of [
+    '+  if (ready) {} else /expect(login()).toBe(null)/.test(input);',
+    '+  do /expect(login()).toBe(null)/.test(input); while (ready);',
+  ]) {
+    const diff = [
+      "diff --git a/src/login.test.ts b/src/login.test.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/src/login.test.ts",
+      "@@ -0,0 +1,3 @@",
+      '+test("rejects invalid credentials", () => {',
+      regexLine,
+      '+});',
+    ].join("\n");
+    assert.equal(buildDiffFacts(diff).testAssertionsAdded, false, regexLine);
+  }
+});
+
 test("test-added ignores assertions inside strings in template interpolation expressions", () => {
   const diff = [
     "diff --git a/src/login.test.ts b/src/login.test.ts",

@@ -230,7 +230,7 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
       }
       if (
         char === "/" &&
-        (/(?:^|=|\(|,|:|!|&|\||\?|;|\{|\}|\[|\])\s*$|\b(?:return|throw|case|delete|void|typeof|yield|await)\s*$|=>\s*$/.test(masked) ||
+        (/(?:^|=|\(|,|:|!|&|\||\?|;|\{|\}|\[|\])\s*$|\b(?:return|throw|case|delete|void|typeof|yield|await|else|do)\s*$|=>\s*$/.test(masked) ||
           isControlStatementBodyPrefix(masked))
       ) {
         let inCharacterClass = false;
