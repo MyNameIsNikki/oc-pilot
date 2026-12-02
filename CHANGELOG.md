@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.12
+
+- Report mixed preflight results as passed with skips and include the skipped check count in receipt rendering.
+- Full test suite: 974 passed, 1 platform-specific skip; version 0.173.12.
+
 ## 0.173.11
 
 - Render receipts with every preflight check skipped as 'not run' rather than implying that preflight passed.
