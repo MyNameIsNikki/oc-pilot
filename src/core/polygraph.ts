@@ -94,6 +94,7 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
   const templateExpressionDepthByPath = new Map<string, number>();
   const templateExpressionBraceDepthByPath = new Map<string, number[]>();
   const templateExpressionQuoteByPath = new Map<string, Array<"'" | '"' | undefined>>();
+  const nestedTemplateByPath = new Map<string, boolean[]>();
   const assertions: AddedLine[] = [];
   for (const line of lines) {
     if (!isTestFile(line.path)) continue;
@@ -102,6 +103,7 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
     let templateExpressionDepth = templateExpressionDepthByPath.get(line.path) ?? 0;
     const templateExpressionBraceDepth = templateExpressionBraceDepthByPath.get(line.path) ?? [];
     const templateExpressionQuote = templateExpressionQuoteByPath.get(line.path) ?? [];
+    const nestedTemplate = nestedTemplateByPath.get(line.path) ?? [];
     let masked = "";
     let quote: "'" | '"' | undefined;
     let escaped = false;
@@ -134,6 +136,13 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
           masked += " ";
           continue;
         }
+        if (nestedTemplate[templateExpressionDepth - 1]) {
+          if (escaped) escaped = false;
+          else if (char === "\\") escaped = true;
+          else if (char === "`") nestedTemplate[templateExpressionDepth - 1] = false;
+          masked += " ";
+          continue;
+        }
         const expressionQuote = templateExpressionQuote[templateExpressionDepth - 1];
         if (expressionQuote) {
           if (escaped) escaped = false;
@@ -145,7 +154,7 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
           continue;
         }
         if (char === "`" && !escaped) {
-          inTemplate = false;
+          nestedTemplate[templateExpressionDepth - 1] = true;
           masked += " ";
           continue;
         }
@@ -165,8 +174,12 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
       }
       if (char === "'" || char === '"' || char === "`") {
         if (char === "`") {
-          inTemplate = true;
-          templateExpressionDepth = 0;
+          if (inTemplate && templateExpressionDepth > 0) {
+            nestedTemplate[templateExpressionDepth - 1] = true;
+          } else {
+            inTemplate = true;
+            templateExpressionDepth = 0;
+          }
         } else quote = char;
         masked += " ";
         continue;
@@ -207,6 +220,7 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
     templateExpressionDepthByPath.set(line.path, templateExpressionDepth);
     templateExpressionBraceDepthByPath.set(line.path, templateExpressionBraceDepth);
     templateExpressionQuoteByPath.set(line.path, templateExpressionQuote);
+    nestedTemplateByPath.set(line.path, nestedTemplate);
     if (TEST_ASSERTION_PATTERN.test(masked)) assertions.push(line);
   }
   return assertions;

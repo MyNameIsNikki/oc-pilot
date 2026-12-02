@@ -183,6 +183,24 @@ test("test-added recognizes assertions in template interpolation expressions", (
   assert.equal(checkClaim(claim("test-added", "adds a regression test"), facts).status, "supported");
 });
 
+test("test-added recognizes assertions across multiline interpolation and object braces", () => {
+  const diff = [
+    "diff --git a/src/login.test.ts b/src/login.test.ts",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/src/login.test.ts",
+    "@@ -0,0 +1,8 @@",
+    '+test("rejects invalid credentials", () => {',
+    '+  const diagnostic = `result: ${format({',
+    '+    value: expect(login({ password: "wrong" })).toBe(null),',
+    '+  })}`;',
+    '+});',
+  ].join("\n");
+  const facts = buildDiffFacts(diff);
+  assert.equal(facts.testAssertionsAdded, true);
+  assert.equal(checkClaim(claim("test-added", "adds a regression test"), facts).status, "supported");
+});
+
 test("test-added ignores assertions inside strings in template interpolation expressions", () => {
   const diff = [
     "diff --git a/src/login.test.ts b/src/login.test.ts",
@@ -192,6 +210,34 @@ test("test-added ignores assertions inside strings in template interpolation exp
     "@@ -0,0 +1,3 @@",
     '+test("rejects invalid credentials", () => {',
     '+  const diagnostic = `result: ${format("expect(login()).toBe(null)")}`;',
+    '+});',
+  ].join("\n");
+  assert.equal(buildDiffFacts(diff).testAssertionsAdded, false);
+});
+
+test("test-added ignores assertion-like text in nested template literals", () => {
+  const diff = [
+    "diff --git a/src/login.test.ts b/src/login.test.ts",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/src/login.test.ts",
+    "@@ -0,0 +1,3 @@",
+    '+test("rejects invalid credentials", () => {',
+    '+  const diagnostic = `result: ${format(`expect(login()).toBe(null)`)}`;',
+    '+});',
+  ].join("\n");
+  assert.equal(buildDiffFacts(diff).testAssertionsAdded, false);
+});
+
+test("test-added masks assertion-like text in nested template literals with interpolation", () => {
+  const diff = [
+    "diff --git a/src/login.test.ts b/src/login.test.ts",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/src/login.test.ts",
+    "@@ -0,0 +1,3 @@",
+    '+test("rejects invalid credentials", () => {',
+    '+  const diagnostic = `result: ${format(`value: ${"expect(login()).toBe(null)"}`)}`;',
     '+});',
   ].join("\n");
   assert.equal(buildDiffFacts(diff).testAssertionsAdded, false);

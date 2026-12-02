@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.3
+
+- Ignore assertion-like text in nested template literals while preserving executable assertion detection in interpolation expressions.
+- Full test suite: 961 passed, 1 platform-specific skip; version 0.173.3.
+
 ## 0.173.2
 
 - Ignore assertions in template literal text while recognizing executable assertions inside interpolation expressions for polygraph test evidence.
