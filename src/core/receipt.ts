@@ -24,6 +24,19 @@ export interface ReceiptTestRun {
   outputTail: string;
 }
 
+export interface ReceiptIntentAssessment {
+  baselineCommit: string;
+  baselineDiffHash: string;
+  diffHash: string;
+  diffSource: string;
+  criteria: Array<{
+    id: string;
+    text: string;
+    status: "met" | "partial" | "unmet" | "unverifiable";
+    evidence: string;
+  }>;
+}
+
 export interface ReceiptBody {
   version: number;
   tool: "oc-pilot";
@@ -38,6 +51,8 @@ export interface ReceiptBody {
   files: string[];
   tests: ReceiptTestRun | null;
   preflight: PreflightReport;
+  /** Model-backed Intent check; separate from test/preflight evidence. */
+  intentAssessment?: ReceiptIntentAssessment;
 }
 
 export interface Receipt extends ReceiptBody {
@@ -322,7 +337,18 @@ function isReceipt(value: unknown): value is Receipt {
     typeof value.preflight.diff.source !== "string" ||
     !isNonNegativeInteger(value.preflight.diff.files) ||
     !isNonNegativeInteger(value.preflight.diff.additions) ||
-    !isNonNegativeInteger(value.preflight.diff.deletions)
+    !isNonNegativeInteger(value.preflight.diff.deletions) ||
+    !(value.intentAssessment === undefined || isRecord(value.intentAssessment) &&
+      typeof value.intentAssessment.baselineCommit === "string" && /^[0-9a-f]{40,64}$/i.test(value.intentAssessment.baselineCommit) &&
+      typeof value.intentAssessment.baselineDiffHash === "string" && /^[0-9a-f]{64}$/i.test(value.intentAssessment.baselineDiffHash) &&
+      typeof value.intentAssessment.diffHash === "string" && /^[0-9a-f]{64}$/i.test(value.intentAssessment.diffHash) &&
+      typeof value.intentAssessment.diffSource === "string" && value.intentAssessment.diffSource.length <= 1000 &&
+      Array.isArray(value.intentAssessment.criteria) && value.intentAssessment.criteria.length >= 1 && value.intentAssessment.criteria.length <= 30 &&
+      value.intentAssessment.criteria.every((criterion) => isRecord(criterion) &&
+        typeof criterion.id === "string" && /^[0-9a-f]{16}$/.test(criterion.id) &&
+        typeof criterion.text === "string" && criterion.text.trim().length >= 3 && criterion.text.length <= 2000 &&
+        (criterion.status === "met" || criterion.status === "partial" || criterion.status === "unmet" || criterion.status === "unverifiable") &&
+        typeof criterion.evidence === "string" && criterion.evidence.length <= 800))
   ) return false;
   return true;
 }
@@ -469,6 +495,12 @@ export function renderReceipt(receipt: Receipt, savedPath?: string): string {
   const failed = receipt.preflight.checks.filter((check) => check.status === "fail").length;
   const verdict = receipt.preflight.status === "pass" ? "пройден" : "провален";
   lines.push(`Preflight: ${verdict} — проверок с замечаниями: ${failed} из ${receipt.preflight.checks.length}`);
+  if (receipt.intentAssessment) {
+    const counts = { met: 0, partial: 0, unmet: 0, unverifiable: 0 };
+    for (const criterion of receipt.intentAssessment.criteria) counts[criterion.status] += 1;
+    lines.push(`Intent assessment: модельная оценка сохранённых критериев (met ${counts.met}, partial ${counts.partial}, unmet ${counts.unmet}, unverifiable ${counts.unverifiable})`);
+    lines.push("Тесты и preflight не являются доказательством выполнения Intent.");
+  }
   lines.push(`Хеш: ${receipt.hash}`);
   if (receipt.signature) lines.push("Подпись: Ed25519");
   if (savedPath) lines.push(`Сохранено: ${savedPath}`);

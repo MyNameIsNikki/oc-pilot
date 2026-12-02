@@ -12,7 +12,7 @@ router will not catch it". Rules packs are how the second reviewer happens.
 ## Setup
 
 ```bash
-npm i -g oc-pilot@0.173.8
+npm i -g oc-pilot@0.173.9
 ```
 
 ## Available packs

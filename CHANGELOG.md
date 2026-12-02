@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.9
+
+- Add opt-in Intent assessment receipts linked to saved canonical criterion IDs and the checked diff; keep drift, tests and preflight distinct from Intent satisfaction.
+- Full test suite: 972 passed, 1 platform-specific skip; version 0.173.9.
+
 ## 0.173.8
 
 - Carry polygraph regex-start context across diff lines for return and control-condition statements without leaking past ordinary statements.

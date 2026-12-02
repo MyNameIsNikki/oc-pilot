@@ -72,6 +72,55 @@ function head(dir: string): string {
 test("receiptHash is stable and covers the body", () => {
   assert.equal(receiptHash(body(null)), receiptHash(body(null)));
   assert.notEqual(receiptHash(body(null)), receiptHash({ ...body(null), files: ["src/b.ts"] }));
+  const assessment = {
+    baselineCommit: "a".repeat(40),
+    baselineDiffHash: "b".repeat(64),
+    diffHash: "c".repeat(64),
+    diffSource: "--diff changes.patch",
+    criteria: [{ id: "0123456789abcdef", text: "reset token expires", status: "met" as const, evidence: "src/reset.ts implements expiry" }],
+  };
+  assert.notEqual(receiptHash(body(null)), receiptHash({ ...body(null), intentAssessment: assessment }));
+});
+
+test("intent assessment is optional, validated and rendered separately from test evidence", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-intent-receipt-"));
+  const valid = buildReceipt({
+    ...body(null),
+    intentAssessment: {
+      baselineCommit: "a".repeat(40),
+      baselineDiffHash: "b".repeat(64),
+      diffHash: "c".repeat(64),
+      diffSource: "--diff changes.patch",
+      criteria: [{ id: "0123456789abcdef", text: "reset token expires", status: "met", evidence: "src/reset.ts implements expiry" }],
+    },
+  });
+  const legacy = buildReceipt(body(null));
+  try {
+    const validPath = join(dir, "intent.json");
+    writeFileSync(validPath, JSON.stringify(valid), "utf8");
+    assert.equal(readReceipt(validPath).intentAssessment?.criteria[0]?.status, "met");
+    assert.equal(verifyReceipt(dir, valid).hashOk, true);
+    assert.match(renderReceipt(valid), /Intent assessment: модельная оценка сохранённых критериев \(met 1, partial 0, unmet 0, unverifiable 0\)/);
+    assert.match(renderReceipt(valid), /Тесты и preflight не являются доказательством выполнения Intent/);
+    assert.equal(receiptEvidence(valid).status, "incomplete");
+
+    const legacyPath = join(dir, "legacy.json");
+    writeFileSync(legacyPath, JSON.stringify(legacy), "utf8");
+    assert.equal(readReceipt(legacyPath).intentAssessment, undefined);
+
+    const malformedPath = join(dir, "malformed.json");
+    writeFileSync(malformedPath, JSON.stringify({
+      ...valid,
+      intentAssessment: { ...valid.intentAssessment, criteria: [{ ...valid.intentAssessment!.criteria[0], status: "needs_review" }] },
+    }), "utf8");
+    assert.throws(() => readReceipt(malformedPath), /Не удалось прочитать квитанцию/);
+    assert.equal(verifyReceipt(dir, {
+      ...valid,
+      intentAssessment: { ...valid.intentAssessment!, diffHash: "d".repeat(64) },
+    }).hashOk, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("buildReceipt round-trips through verifyReceipt", () => {

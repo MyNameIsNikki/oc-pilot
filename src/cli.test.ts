@@ -6,6 +6,9 @@ import { spawn, spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { runCli } from "./test-support/cli.js";
 import { VERSION } from "./version.js";
+import { saveIntent } from "./core/intent.js";
+import { receiptPath, receiptEvidence } from "./core/receipt.js";
+import { createHash } from "node:crypto";
 
 const AWS_KEY = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
 
@@ -40,6 +43,7 @@ function installFakeOpenCode(dir: string): Record<string, string> {
       '  let body = process.env.FAKE_CRITICAL === "1"',
       '    ? (lang === "ru" ? "### Анализ: Критическая проблема.\\n\\n#### Замечания / Действия\\n- **🔴 Critical `wallet.go:10`**: nil pointer.\\n\\n#### Решение\\n```go\\nfix\\n```" : "### Analysis: Critical issue.\\n\\n#### Findings / Actions\\n- **🔴 Critical `wallet.go:10`**: nil pointer.\\n\\n#### Solution\\n```go\\nfix\\n```")',
       '    : (lang === "ru" ? "### Анализ: OK\\n\\n#### Замечания / Действия\\n- **🔵 Note**: test\\n\\n#### Решение\\n```go\\nfunc f() {}\\n```" : "### Analysis: OK\\n\\n#### Findings / Actions\\n- **🔵 Note**: test\\n\\n#### Solution\\n```go\\nfunc f() {}\\n```");',
+      '  if (process.env.FAKE_INTENT_JSON) body = process.env.FAKE_INTENT_JSON;',
       '  if (process.env.FAKE_PATCH_TEXT) {',
       '    const fence = String.fromCharCode(96, 96, 96);',
       '    body = ["### Analysis: patch.", "", "#### Findings / Actions", "- **🔵 Note**: test", "", "#### Solution", fence + "diff", process.env.FAKE_PATCH_TEXT, fence].join("\\n");',
@@ -1740,6 +1744,98 @@ test("receipt records a run and verifies against HEAD", () => {
     assert.equal(rejection.hashOk, false);
     const incomplete = runCli(["receipt", "--verify", "--require-complete", "--cwd", dir, "--json"], dir);
     assert.equal(incomplete.status, 1, incomplete.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("intent check can save model assessment linked to persisted criteria", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-cli-intent-receipt-"));
+  try {
+    spawnSync("git", ["init", "-q"], { cwd: dir });
+    writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
+    spawnSync("git", ["add", "app.ts"], { cwd: dir });
+    spawnSync("git", ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "init"], { cwd: dir });
+
+    const criterionText = "reset token expires";
+    const persisted = saveIntent(dir, `- ${criterionText}`);
+    const criteriaPath = join(dir, "criteria.md");
+    const diffPath = join(dir, "change.diff");
+    const receiptOut = join(dir, "intent-receipt.json");
+    const diff = [
+      "diff --git a/src/reset.ts b/src/reset.ts",
+      "--- a/src/reset.ts",
+      "+++ b/src/reset.ts",
+      "@@ -0,0 +1,2 @@",
+      "+export function expiresAt(now: number) {",
+      "+  return now + 60_000;",
+      "+}",
+      "",
+    ].join("\n");
+    writeFileSync(criteriaPath, `- ${criterionText}\n`, "utf8");
+    writeFileSync(diffPath, diff, "utf8");
+    const env = installFakeOpenCode(dir);
+    const invocation = {
+      criteria: [{ text: criterionText, status: "met", evidence: "src/reset.ts sets expiry" }],
+    };
+    const result = runCli([
+      "intent", "check", "--criteria", criteriaPath, "--diff", diffPath,
+      "--receipt-out", receiptOut, "--cwd", dir, "--json",
+    ], dir, { ...env, FAKE_INTENT_JSON: JSON.stringify(invocation) });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(existsSync(receiptOut), true);
+    const receipt = JSON.parse(readFileSync(receiptOut, "utf8")) as {
+      tests: unknown;
+      preflight: { status: string; checks: Array<{ id: string; status: string; summary: string }> };
+      intentAssessment: {
+        baselineCommit: string;
+        baselineDiffHash: string;
+        diffHash: string;
+        diffSource: string;
+        criteria: Array<{ id: string; text: string; status: string; evidence: string }>;
+      };
+    };
+    assert.equal(receipt.tests, null);
+    assert.equal(receipt.intentAssessment.baselineCommit, persisted.baselineCommit);
+    assert.equal(receipt.intentAssessment.baselineDiffHash, persisted.baselineDiffHash);
+    assert.equal(receipt.intentAssessment.diffHash, createHash("sha256").update(diff, "utf8").digest("hex"));
+    assert.equal(receipt.intentAssessment.diffSource, `diff-файл (содержимое уже включено в GIT_DIFF)`);
+    assert.deepEqual(receipt.intentAssessment.criteria, [{
+      ...persisted.criteria[0],
+      status: "met",
+      evidence: "src/reset.ts sets expiry",
+    }]);
+    assert.equal(receipt.preflight.status, "pass");
+    assert.equal(receipt.preflight.checks.length, 8);
+    assert.ok(receipt.preflight.checks.every((check) => check.status === "skip" && /не запускалось/.test(check.summary)));
+    assert.equal(receiptEvidence(receipt as never).status, "incomplete");
+    assert.equal(receiptPath(dir) ? existsSync(receiptPath(dir)!) : false, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("intent receipt refuses criteria that differ from saved intent", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-cli-intent-receipt-mismatch-"));
+  try {
+    spawnSync("git", ["init", "-q"], { cwd: dir });
+    writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
+    spawnSync("git", ["add", "app.ts"], { cwd: dir });
+    spawnSync("git", ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "init"], { cwd: dir });
+    saveIntent(dir, "- saved criterion text");
+    const criteriaPath = join(dir, "criteria.md");
+    const diffPath = join(dir, "change.diff");
+    const receiptOut = join(dir, "must-not-exist.json");
+    writeFileSync(criteriaPath, "- different criterion text\n", "utf8");
+    writeFileSync(diffPath, "diff --git a/app.ts b/app.ts\n+export const changed = true;\n", "utf8");
+    const env = installFakeOpenCode(dir);
+    const result = runCli([
+      "intent", "check", "--criteria", criteriaPath, "--diff", diffPath,
+      "--receipt-out", receiptOut, "--cwd", dir,
+    ], dir, env);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /Критерии не совпадают/);
+    assert.equal(existsSync(receiptOut), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

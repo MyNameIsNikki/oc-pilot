@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describeDiffSource, loadDiff } from "../core/diff-source.js";
@@ -10,6 +11,7 @@ import {
   parseCriteria,
   parseIntentResults,
   parseSphinxReport,
+  readPersistedIntent,
   saveIntent,
   type IntentReport,
   type SphinxReport,
@@ -20,6 +22,9 @@ import { COMMON_HELP, parseCommandArgs, resolveContext, withCommon, type OptionS
 import { asBoolean, asString } from "../core/parse.js";
 import { detectProjectType } from "../core/project.js";
 import { executeRecipeDetailed } from "../core/run.js";
+import { RECEIPT_VERSION, buildReceipt, gitSnapshot, renderReceipt, saveReceipt } from "../core/receipt.js";
+import type { PreflightCheckId, PreflightReport } from "../core/preflight.js";
+import { VERSION } from "../version.js";
 
 const OPTIONS: OptionSpec = withCommon({
   criteria: { type: "string" },
@@ -35,12 +40,13 @@ const OPTIONS: OptionSpec = withCommon({
   base: { type: "string" },
   "include-untracked": { type: "boolean" },
   replace: { type: "boolean" },
+  "receipt-out": { type: "string" },
 });
 
 const HELP = `Использование:
   oc-pilot intent set --criteria criteria.md [--replace]
   oc-pilot intent drift [--json]
-  oc-pilot intent check --criteria criteria.md [опции diff]
+  oc-pilot intent check --criteria criteria.md [--receipt-out <file>] [опции diff]
   oc-pilot intent sphinx --request "текст задачи"
 
 set сохраняет критерии и git baseline в .oc-pilot/intent.json; перезапись
@@ -59,6 +65,7 @@ check и sphinx используют модель; set и drift работают
       --request-file <file>  файл с задачей (sphinx)
       --context <text>       дополнительный контекст
       --strict               check падает и на partial/unverifiable
+      --receipt-out <file>   сохранить модельную оценку связанных Intent criteria в отдельную квитанцию
       --diff <file|->        готовый unified diff
       --stdin                читать diff из stdin
       --staged               только staged-изменения
@@ -226,8 +233,27 @@ export async function runIntent(argv: string[]): Promise<number> {
     });
   }
 
+  const receiptOut = asString(values, "receipt-out");
+  const persistedIntent = receiptOut ? readPersistedIntent(ctx.cwd) : undefined;
+  if (persistedIntent) {
+    const normalized = (text: string) => text.trim().toLocaleLowerCase("en-US");
+    const saved = persistedIntent.criteria.map((item) => normalized(item.text));
+    if (saved.length !== criteria.length || saved.some((text, index) => text !== normalized(criteria[index]!))) {
+      throw new PilotError("Критерии не совпадают с сохранённым Intent", {
+        hint: "Для --receipt-out передайте те же критерии в том же порядке, что сохранены в .oc-pilot/intent.json.",
+        exitCode: 2,
+      });
+    }
+  }
+
   const data = await loadDiff(values, ctx, [], { optionalGit: true });
   if (!data.diff.trim()) {
+    if (receiptOut) {
+      throw new PilotError("Нельзя создать Intent-квитанцию без diff", {
+        hint: "Передайте непустой diff, который будет оценён моделью.",
+        exitCode: 2,
+      });
+    }
     log.info("Изменений нет — проверять критерии не по чему.");
     return 0;
   }
@@ -258,6 +284,45 @@ export async function runIntent(argv: string[]): Promise<number> {
   }
 
   const report = evaluateIntent(criteria, parsed, source);
+  if (receiptOut && persistedIntent) {
+    const snapshot = gitSnapshot(ctx.cwd);
+    const checkIds: PreflightCheckId[] = ["secrets", "sast", "authz", "deps", "tests", "slop", "honeypot", "injection"];
+    const preflight: PreflightReport = {
+      status: "pass",
+      diff: { source, ...data.stats },
+      checks: checkIds.map((id) => ({
+        id,
+        label: id,
+        status: "skip",
+        summary: "не запускалось командой intent check",
+        details: [],
+      })),
+    };
+    const receipt = buildReceipt({
+      version: RECEIPT_VERSION,
+      tool: "oc-pilot",
+      toolVersion: VERSION,
+      createdAt: new Date().toISOString(),
+      ...snapshot,
+      diff: data.stats,
+      files: data.changedFiles,
+      tests: null,
+      preflight,
+      intentAssessment: {
+        baselineCommit: persistedIntent.baselineCommit,
+        baselineDiffHash: persistedIntent.baselineDiffHash,
+        diffHash: createHash("sha256").update(data.diff, "utf8").digest("hex"),
+        diffSource: source,
+        criteria: persistedIntent.criteria.map((criterion, index) => ({
+          ...criterion,
+          ...report.results[index]!,
+        })),
+      },
+    });
+    const savedPath = saveReceipt(ctx.cwd, receipt, receiptOut);
+    log.success(`Квитанция Intent сохранена: ${savedPath}`);
+    log.info(renderReceipt(receipt));
+  }
   const wrote = ctx.flags.json
     ? writeOutput(JSON.stringify(report, null, 2), ctx.flags.output)
     : writeOutput(report.content, ctx.flags.output);
