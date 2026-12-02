@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.4
+
+- Ignore assertion-like text inside regex literals when detecting polygraph test evidence, without masking assertions that follow a regex.
+- Full test suite: 963 passed, 1 platform-specific skip; version 0.173.4.
+
 ## 0.173.3
 
 - Ignore assertion-like text in nested template literals while preserving executable assertion detection in interpolation expressions.

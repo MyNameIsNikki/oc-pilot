@@ -148,6 +148,8 @@ test("test-added does not treat comments or string literals as visible assertion
     ['+const example = "expect(login()).toBe(null)";'],
     ['+const example = `expect(login()).toBe(null)`;'],
     ['+const example = `', '+expect(login()).toBe(null);', '+`;'],
+    ['+const example = /expect(login()).toBe(null)/;'],
+    ['+const example = /[a-z/]+expect\(login\(\)\)\.toBe\(null\)/gi;'],
     ['+/* assert.equal(login(), null); */'],
     ['+/*', '+ expect(login()).toBe(null);', '+*/'],
   ]) {
@@ -199,6 +201,39 @@ test("test-added recognizes assertions across multiline interpolation and object
   const facts = buildDiffFacts(diff);
   assert.equal(facts.testAssertionsAdded, true);
   assert.equal(checkClaim(claim("test-added", "adds a regression test"), facts).status, "supported");
+});
+
+test("test-added recognizes assertions after a regex literal", () => {
+  const diff = [
+    "diff --git a/src/login.test.ts b/src/login.test.ts",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/src/login.test.ts",
+    "@@ -0,0 +1,3 @@",
+    '+test("rejects invalid credentials", () => {',
+    '+  const matcher = /expect\\(login\\(\\)\\)/gi; expect(login()).toBe(null);',
+    '+});',
+  ].join("\n");
+  assert.equal(buildDiffFacts(diff).testAssertionsAdded, true);
+});
+
+test("test-added ignores regex literals after return and arrow prefixes", () => {
+  for (const regexLine of [
+    '+  const matcher = () => /expect(login()).toBe(null)/gi;',
+    '+  function matcher() { return /expect(login()).toBe(null)/gi; }',
+  ]) {
+    const diff = [
+      "diff --git a/src/login.test.ts b/src/login.test.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/src/login.test.ts",
+      "@@ -0,0 +1,3 @@",
+      '+test("rejects invalid credentials", () => {',
+      regexLine,
+      '+});',
+    ].join("\n");
+    assert.equal(buildDiffFacts(diff).testAssertionsAdded, false, regexLine);
+  }
 });
 
 test("test-added ignores assertions inside strings in template interpolation expressions", () => {

@@ -213,6 +213,28 @@ function visibleTestAssertions(lines: AddedLine[]): AddedLine[] {
         index = end + 1;
         continue;
       }
+      if (
+        char === "/" &&
+        /(?:^|[=(:,!&|?;{}[\]])\s*$|\b(?:return|throw|case|delete|void|typeof|yield|await)\s*$|=>\s*$/.test(masked)
+      ) {
+        let inCharacterClass = false;
+        let escapedRegexChar = false;
+        let end = index + 1;
+        for (; end < line.text.length; end += 1) {
+          const regexChar = line.text[end]!;
+          if (escapedRegexChar) escapedRegexChar = false;
+          else if (regexChar === "\\") escapedRegexChar = true;
+          else if (regexChar === "[") inCharacterClass = true;
+          else if (regexChar === "]") inCharacterClass = false;
+          else if (regexChar === "/" && !inCharacterClass) break;
+        }
+        if (end < line.text.length) {
+          while (/[A-Za-z]/.test(line.text[end + 1] ?? "")) end += 1;
+          masked += " ".repeat(end + 1 - index);
+          index = end;
+          continue;
+        }
+      }
       masked += char;
     }
     blockCommentByPath.set(line.path, inBlockComment);

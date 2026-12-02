@@ -12,7 +12,7 @@ diff reviewed by a second model, blocking findings fixed, exit code checked.
 ## Setup
 
 ```bash
-npm i -g oc-pilot@0.173.3
+npm i -g oc-pilot@0.173.4
 oc-pilot --version   # requires 0.11+
 ```
 
