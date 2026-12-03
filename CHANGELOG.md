@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.2
+
+- Make the `ready --fix` CLI regression test resolve the test-local oc-pilot binary explicitly, avoiding environment-dependent selection from the host PATH.
+- Full test suite: 980 passed, 1 platform-specific skip; version 0.175.2.
+
 ## 0.175.1
 
 - Require canonical UTC ISO timestamps in receipts; reject impossible or ambiguous date strings before verification.

@@ -2073,6 +2073,9 @@ test("ready --fix installs the hook, config and instructions", () => {
     );
     const binDir = join(dir, "node_modules", ".bin");
     mkdirSync(binDir, { recursive: true });
+    const testEnv = {
+      OC_PILOT_BIN: join(binDir, process.platform === "win32" ? "oc-pilot.cmd" : "oc-pilot"),
+    };
     if (process.platform === "win32") {
       writeFileSync(join(binDir, "oc-pilot.cmd"), `@echo oc-pilot ${VERSION}\r\n`, "utf8");
     } else {
@@ -2081,11 +2084,11 @@ test("ready --fix installs the hook, config and instructions", () => {
       chmodSync(bin, 0o755);
     }
 
-    const before = runCli(["ready", "--cwd", dir, "--json"], dir);
+    const before = runCli(["ready", "--cwd", dir, "--json"], dir, testEnv);
     assert.equal(before.status, 0, before.stderr);
     const baseline = JSON.parse(before.stdout) as { score: number };
 
-    const fixed = runCli(["ready", "--cwd", dir, "--fix", "--json"], dir);
+    const fixed = runCli(["ready", "--cwd", dir, "--fix", "--json"], dir, testEnv);
     assert.equal(fixed.status, 0, fixed.stderr);
     const payload = JSON.parse(fixed.stdout) as {
       score: number;
@@ -2102,7 +2105,7 @@ test("ready --fix installs the hook, config and instructions", () => {
     assert.ok(existsSync(join(dir, ".oc-pilot.json")));
     assert.ok(existsSync(join(dir, "AGENTS.md")));
 
-    const after = runCli(["ready", "--cwd", dir, "--json"], dir);
+    const after = runCli(["ready", "--cwd", dir, "--json"], dir, testEnv);
     const checks = (JSON.parse(after.stdout) as { checks: Array<{ id: string; status: string }> }).checks;
     const status = new Map(checks.map((check) => [check.id, check.status]));
     assert.equal(status.get("hooks"), "pass");
