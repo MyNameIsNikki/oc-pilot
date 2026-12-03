@@ -299,6 +299,9 @@ function isNonNegativeInteger(value: unknown): value is number {
 
 function isReceipt(value: unknown): value is Receipt {
   if (!isRecord(value)) return false;
+  const preflightCheckIds = isRecord(value.preflight) && Array.isArray(value.preflight.checks)
+    ? value.preflight.checks.map((check) => isRecord(check) ? check.id : undefined)
+    : [];
   if (
     !Number.isSafeInteger(value.version) ||
     value.tool !== "oc-pilot" ||
@@ -333,6 +336,7 @@ function isReceipt(value: unknown): value is Receipt {
       (check.status === "pass" || check.status === "fail" || check.status === "skip") &&
       typeof check.summary === "string" &&
       Array.isArray(check.details) && check.details.every((detail) => typeof detail === "string")) ||
+    new Set(preflightCheckIds).size !== preflightCheckIds.length ||
     !isRecord(value.preflight.diff) ||
     typeof value.preflight.diff.source !== "string" ||
     !isNonNegativeInteger(value.preflight.diff.files) ||

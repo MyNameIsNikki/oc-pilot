@@ -335,6 +335,7 @@ test("readReceipt rejects malformed nested fields instead of casting them", () =
     { ...valid, diff: { ...valid.diff, additions: -1 } },
     { ...valid, preflight: { ...valid.preflight, checks: null } },
     { ...valid, preflight: { ...valid.preflight, checks: [{ ...valid.preflight.checks[0], status: "unknown" }] } },
+    { ...valid, preflight: { ...valid.preflight, checks: [valid.preflight.checks[0], valid.preflight.checks[0]] } },
     { ...valid, worktreeHash: 42 },
   ];
   try {

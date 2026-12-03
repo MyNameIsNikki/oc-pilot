@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.15
+
+- Reject receipt artifacts containing duplicate preflight check IDs so duplicate entries cannot conceal missing required checks.
+- Full test suite: 976 passed, 1 platform-specific skip; version 0.173.15.
+
 ## 0.173.14
 
 - Render incomplete preflight evidence as incomplete when required checks are missing or skipped, matching receipt evidence status.
