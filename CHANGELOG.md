@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.3
+
+- Validate receipt signatures as canonical Base64 Ed25519 values with exactly 64 decoded bytes before accepting the receipt envelope.
+- Full test suite: 980 passed, 1 platform-specific skip; version 0.175.3.
+
 ## 0.175.2
 
 - Make the `ready --fix` CLI regression test resolve the test-local oc-pilot binary explicitly, avoiding environment-dependent selection from the host PATH.

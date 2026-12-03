@@ -303,6 +303,12 @@ function isCanonicalTimestamp(value: unknown): value is string {
   return Number.isFinite(milliseconds) && new Date(milliseconds).toISOString() === value;
 }
 
+function isCanonicalEd25519Signature(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const decoded = Buffer.from(value, "base64");
+  return decoded.length === 64 && decoded.toString("base64") === value;
+}
+
 function normalizedIntentCriterion(text: string): string {
   return text.trim().toLocaleLowerCase("en-US");
 }
@@ -332,7 +338,7 @@ function isReceipt(value: unknown): value is Receipt {
     typeof value.dirty !== "boolean" ||
     typeof value.hash !== "string" ||
     !/^[a-f0-9]{64}$/i.test(value.hash) ||
-    !(value.signature === undefined || typeof value.signature === "string") ||
+     !(value.signature === undefined || isCanonicalEd25519Signature(value.signature)) ||
     !(value.worktreeHash === undefined || value.worktreeHash === null || (typeof value.worktreeHash === "string" && /^[a-f0-9]{64}$/i.test(value.worktreeHash))) ||
     !Array.isArray(value.files) ||
     !value.files.every((file) => typeof file === "string") ||
