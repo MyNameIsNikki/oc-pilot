@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.13
+
+- Treat an empty preflight check list as not run in receipt rendering instead of implying a pass.
+- Full test suite: 975 passed, 1 platform-specific skip; version 0.173.13.
+
 ## 0.173.12
 
 - Report mixed preflight results as passed with skips and include the skipped check count in receipt rendering.

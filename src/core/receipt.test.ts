@@ -470,6 +470,15 @@ test("renderReceipt does not call an all-skipped preflight a pass", () => {
   assert.equal(receiptEvidence(receipt).status, "incomplete");
 });
 
+test("renderReceipt does not call an empty preflight a pass", () => {
+  const receipt = buildReceipt({
+    ...body("abcdef1234567890"),
+    preflight: { ...REPORT, checks: [] },
+  });
+  assert.match(renderReceipt(receipt), /Preflight: не запускался/);
+  assert.equal(receiptEvidence(receipt).status, "incomplete");
+});
+
 test("renderReceipt reports skipped checks alongside passing preflight checks", () => {
   const receipt = buildReceipt({
     ...body("abcdef1234567890"),

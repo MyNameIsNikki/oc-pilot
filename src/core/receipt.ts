@@ -494,7 +494,7 @@ export function renderReceipt(receipt: Receipt, savedPath?: string): string {
 
   const failed = receipt.preflight.checks.filter((check) => check.status === "fail").length;
   const skipped = receipt.preflight.checks.filter((check) => check.status === "skip").length;
-  const preflightNotRun = receipt.preflight.checks.length > 0 &&
+  const preflightNotRun = receipt.preflight.checks.length === 0 ||
     receipt.preflight.checks.every((check) => check.status === "skip");
   const verdict = preflightNotRun
     ? "не запускался"
