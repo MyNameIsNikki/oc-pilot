@@ -1,10 +1,15 @@
 # Changelog
 
-## 0.175.0 (release candidate)
+## 0.175.1
+
+- Require canonical UTC ISO timestamps in receipts; reject impossible or ambiguous date strings before verification.
+- Full test suite: 980 passed, 1 Windows-specific symlink skip; version 0.175.1.
+
+## 0.175.0
 
 - Harden receipt loading as a versioned contract: reject unsupported versions and malformed envelope metadata before verification, with actionable version diagnostics while preserving documented legacy v1 optional fields.
 - Add adversarial read/verify/render fixtures for legacy compatibility, invalid envelopes, forged/duplicate Intent evidence, warning separation and tampered hashes; document the Intent-to-receipt workflow and explicit trust boundaries in English and Russian.
-- Full test suite: 980 passed, 1 Windows-specific symlink skip; version 0.175.0. Local release candidate only; cross-platform CI and publication gates remain pending.
+- Full test suite: 980 passed, 1 Windows-specific symlink skip; version 0.175.0.
 
 ## 0.174.1
 
