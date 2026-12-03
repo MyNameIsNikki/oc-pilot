@@ -451,7 +451,7 @@ test("renderReceipt describes the run", () => {
   assert.match(text, /Квитанция: abcdef123456 \(main, чистое дерево\)/);
   assert.match(text, /Дифф: 1 файл\(ов\), \+2 \/ -0/);
   assert.match(text, /Тесты: npm test — пройдены \(12 мс\)/);
-  assert.match(text, /Preflight: пройден — проверок с замечаниями: 0 из 2/);
+  assert.match(text, /Preflight: неполный — проверок с замечаниями: 0 из 2; отсутствует: 6/);
   assert.match(text, /Доказательства: incomplete/);
   assert.match(text, /Хеш: /);
   assert.match(text, /Сохранено: \/tmp\/receipt\.json/);
@@ -479,6 +479,12 @@ test("renderReceipt does not call an empty preflight a pass", () => {
   assert.equal(receiptEvidence(receipt).status, "incomplete");
 });
 
+test("renderReceipt marks a partial passing preflight incomplete", () => {
+  const receipt = buildReceipt({ ...body("abcdef1234567890"), preflight: REPORT });
+  assert.match(renderReceipt(receipt), /Preflight: неполный — проверок с замечаниями: 0 из 2; отсутствует: 6/);
+  assert.equal(receiptEvidence(receipt).preflight, "incomplete");
+});
+
 test("renderReceipt reports skipped checks alongside passing preflight checks", () => {
   const receipt = buildReceipt({
     ...body("abcdef1234567890"),
@@ -491,6 +497,6 @@ test("renderReceipt reports skipped checks alongside passing preflight checks", 
       })),
     },
   });
-  assert.match(renderReceipt(receipt), /Preflight: пройден с пропусками/);
+  assert.match(renderReceipt(receipt), /Preflight: неполный/);
   assert.match(renderReceipt(receipt), /пропущено: 1/);
 });

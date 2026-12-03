@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.173.14
+
+- Render incomplete preflight evidence as incomplete when required checks are missing or skipped, matching receipt evidence status.
+- Full test suite: 976 passed, 1 platform-specific skip; version 0.173.14.
+
 ## 0.173.13
 
 - Treat an empty preflight check list as not run in receipt rendering instead of implying a pass.
