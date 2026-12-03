@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.174.1
+
+- Match Intent assessment verdicts only to an exact normalized criterion text; duplicate or missing matches remain unverifiable.
+- Full test suite: 977 passed, 1 platform-specific skip; version 0.174.1.
+
 ## 0.174.0
 
 - Harden Intent assessments end to end: require exact criterion-text matches, reject ambiguous duplicate model verdicts, and validate canonical IDs and unique criteria in receipts.
