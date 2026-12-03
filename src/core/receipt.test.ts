@@ -354,6 +354,8 @@ test("readReceipt rejects malformed nested fields instead of casting them", () =
   const malformed: unknown[] = [
     { ...valid, version: RECEIPT_VERSION + 1 },
     { ...valid, createdAt: "not-a-date" },
+    { ...valid, createdAt: "2026-02-30T12:00:00.000Z" },
+    { ...valid, createdAt: "2026-11-05" },
     { ...valid, toolVersion: "" },
     { ...valid, tests: { ...valid.tests!, timedOut: "false" } },
     { ...valid, diff: { ...valid.diff, additions: -1 } },

@@ -297,6 +297,12 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+function isCanonicalTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  const milliseconds = Date.parse(value);
+  return Number.isFinite(milliseconds) && new Date(milliseconds).toISOString() === value;
+}
+
 function normalizedIntentCriterion(text: string): string {
   return text.trim().toLocaleLowerCase("en-US");
 }
@@ -320,8 +326,7 @@ function isReceipt(value: unknown): value is Receipt {
     value.version !== RECEIPT_VERSION ||
     value.tool !== "oc-pilot" ||
     typeof value.toolVersion !== "string" || value.toolVersion.length < 1 || value.toolVersion.length > 100 ||
-    typeof value.createdAt !== "string" ||
-    !Number.isFinite(Date.parse(value.createdAt)) ||
+    !isCanonicalTimestamp(value.createdAt) ||
     !(value.commit === null || typeof value.commit === "string") ||
     !(value.branch === null || typeof value.branch === "string") ||
     typeof value.dirty !== "boolean" ||
