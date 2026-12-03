@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.175.0 (release candidate)
+
+- Harden receipt loading as a versioned contract: reject unsupported versions and malformed envelope metadata before verification, with actionable version diagnostics while preserving documented legacy v1 optional fields.
+- Add adversarial read/verify/render fixtures for legacy compatibility, invalid envelopes, forged/duplicate Intent evidence, warning separation and tampered hashes; document the Intent-to-receipt workflow and explicit trust boundaries in English and Russian.
+- Full test suite: 980 passed, 1 Windows-specific symlink skip; version 0.175.0. Local release candidate only; cross-platform CI and publication gates remain pending.
+
 ## 0.174.1
 
 - Match Intent assessment verdicts only to an exact normalized criterion text; duplicate or missing matches remain unverifiable.

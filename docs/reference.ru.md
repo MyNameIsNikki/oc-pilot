@@ -447,11 +447,11 @@ oc-pilot receipt --sign --key receipt.key
 oc-pilot receipt --verify --public-key receipt.key.pub
 ```
 
-Файл запечатан SHA-256 хешем тела. `--verify` пересчитывает хеш и сравнивает коммит с текущим `HEAD`, поэтому изменённый файл или квитанция от старого коммита считаются недействительными: `{path, ok, hashOk, stale, commit, head, signature, reason?}`. Код возврата 1, если тесты упали, preflight не прошёл или квитанция не проверяется.
+Файл запечатан SHA-256 хешем тела. `--verify` пересчитывает хеш и сравнивает коммит с текущим `HEAD`, поэтому изменённый файл или квитанция от старого коммита считаются недействительными: `{path, ok, hashOk, stale, commit, head, signature, reason?}`. Читатель принимает только поддерживаемые квитанции v1 и проверяет структуру envelope до верификации; неизвестная версия или некорректные метаданные отклоняются. В старых квитанциях v1 могут отсутствовать необязательные отпечаток дерева и оценка Intent. Код возврата 1, если тесты упали, preflight не прошёл или квитанция не проверяется.
 
 Хеш доказывает целостность, но не авторство. `--sign` подписывает хеш Ed25519-ключом: `--keygen <file>` создаёт приватный ключ (права 0600) и `<file>.pub`; `--key` или `OC_PILOT_RECEIPT_KEY` указывает на приватный ключ; в квитанции появляется поле `signature`. Проверка сверяет подпись, если доступен публичный ключ: `--public-key <file>`, `OC_PILOT_RECEIPT_PUBLIC_KEY` или закоммиченный `.oc-pilot/receipt.pub`. Статус подписи — `valid`, `invalid`, `missing` или `unchecked`; неподписанная квитанция не проходит проверку, когда ключ передан. `ready` тоже проверяет подпись, если существует `.oc-pilot/receipt.pub`. Приватный ключ храните вне репозитория.
 
-Квитанция содержит `{version, tool, toolVersion, createdAt, commit, branch, dirty, diff, files, tests, preflight, hash, signature?}`. `tests` — `{command, exitCode, timedOut, durationMs, passed, outputTail}` или `null` при `--no-run`; `preflight` — тот же отчёт, что печатает `preflight`. Вне репозитория квитанцию можно записать только в явный путь через `--out`.
+Квитанция содержит `{version, tool, toolVersion, createdAt, commit, branch, dirty, diff, files, tests, preflight, hash, signature?}`; новые квитанции также могут содержать `worktreeHash` и `intentAssessment`. `tests` — `{command, exitCode, timedOut, durationMs, passed, outputTail}` или `null` при `--no-run`; `preflight` — тот же отчёт, что печатает `preflight`. Вне репозитория квитанцию можно записать только в явный путь через `--out`.
 
 ### `ready`
 
@@ -943,6 +943,14 @@ ZCode импортирует серверы из Claude Code, Codex, OpenCode и
 `mitosis` делает большой diff обозримым: `mitosis plan --strategy dir|file|type` разбивает изменение на упорядоченную последовательность коммитов, а `mitosis apply --confirm` проигрывает её в shadow worktree, коммитит каждую группу, по желанию запускает тестовую команду после каждого коммита и оставляет результат веткой и патчами в `.oc-pilot/mitosis`. Сначала идут конфиги, затем исходники, тесты и документация. Если коммит падает на тестах, ветка останавливается на нём для разбора; пропущенный прогон тестов считается skipped, а не pass.
 
 `intent set --criteria docs/acceptance.md` сохраняет до 30 критериев, текущий commit HEAD и fingerprint отслеживаемого diff в `.oc-pilot/intent.json`; неотслеживаемые файлы исключены, для замены нужен `--replace`. `intent drift` сравнивает сохранённый snapshot с текущими HEAD и отслеживаемым diff и помечает критерии для повторной проверки, если что-либо изменилось. Эта команда не решает, выполнен ли критерий; для оценки с доказательствами используйте модельную `intent check --criteria docs/acceptance.md` (`met`, `partial`, `unmet`, `unverifiable`). Оценка связывается с критерием только при точном совпадении нормализованного текста; отсутствующий или неоднозначный дублирующийся ответ остаётся `unverifiable`. Опция `--receipt-out intent-receipt.json` сохраняет эту оценку, связанную с сохранёнными ID критериев, в квитанции с хешем; квитанция отклоняет поддельные ID и дубли критериев. Тесты и preflight записываются как незапущенные; ни они, ни drift не доказывают выполнение Intent. `intent sphinx --request "..."` выявляет вопросы, допущения и тестируемые критерии до начала работы. `met` означает, что diff поддерживает критерий, а не что фича правильна в продакшене.
+
+```bash
+oc-pilot intent set --criteria docs/acceptance.md
+oc-pilot intent check --criteria docs/acceptance.md --receipt-out .git/oc-pilot/intent-receipt.json
+oc-pilot receipt --verify --receipt .git/oc-pilot/intent-receipt.json
+```
+
+Эта квитанция связывает ID критериев и проверенный diff, но тесты и preflight в ней отмечены как незапущенные. Целостность хеша не превращает модельную оценку в доказательство корректности в продакшене.
 
 `scalpel` чинит падение минимальным изменением: передайте лог (`--log`) или команду, которая воспроизводит сбой, и он просит модель написать минимальный патч, применяет текущий diff и патч в shadow worktree, запускает тесты и показывает blast radius — символы и ссылки, которые задевает патч. `[SCALPEL FIXED]` означает, что тесты в shadow проходят; `--apply` записывает доказанный патч в рабочее дерево. Отклонённый патч никогда не применяется.
 

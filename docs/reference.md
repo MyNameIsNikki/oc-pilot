@@ -436,11 +436,11 @@ oc-pilot receipt --sign --key receipt.key
 oc-pilot receipt --verify --public-key receipt.key.pub
 ```
 
-The file is sealed with a SHA-256 hash of its body. `--verify` recomputes the hash and compares the commit with the current `HEAD`, so an edited file or a receipt from an older commit is reported as invalid: `{path, ok, hashOk, stale, commit, head, signature, reason?}`. The exit code is 1 when the tests fail, the preflight fails or the receipt does not verify.
+The file is sealed with a SHA-256 hash of its body. `--verify` recomputes the hash and compares the commit with the current `HEAD`, so an edited file or a receipt from an older commit is reported as invalid: `{path, ok, hashOk, stale, commit, head, signature, reason?}`. The reader accepts only supported v1 receipts and validates the envelope before verification; unknown versions and malformed metadata are rejected. Legacy v1 receipts may omit the optional worktree fingerprint and Intent assessment. The exit code is 1 when the tests fail, the preflight fails or the receipt does not verify.
 
 A hash proves integrity, not authorship. `--sign` signs the hash with an Ed25519 key: `--keygen <file>` writes a private key (mode 0600) and `<file>.pub`; `--key` or `OC_PILOT_RECEIPT_KEY` points at the private key; the receipt gains a `signature` field. Verification checks the signature when a public key is available: `--public-key <file>`, `OC_PILOT_RECEIPT_PUBLIC_KEY`, or the committed `.oc-pilot/receipt.pub`. The `signature` status is `valid`, `invalid`, `missing` or `unchecked`; an unsigned receipt fails verification when a key is supplied. `ready` verifies the signature too when `.oc-pilot/receipt.pub` exists. Keep the private key outside the repository.
 
-A receipt carries `{version, tool, toolVersion, createdAt, commit, branch, dirty, diff, files, tests, preflight, hash, signature?}`. `tests` is `{command, exitCode, timedOut, durationMs, passed, outputTail}` or `null` with `--no-run`; `preflight` is the same report `preflight` prints. Outside a repository the receipt can only be written to an explicit path with `--out`.
+A receipt carries `{version, tool, toolVersion, createdAt, commit, branch, dirty, diff, files, tests, preflight, hash, signature?}`; newer receipts may also include `worktreeHash` and `intentAssessment`. `tests` is `{command, exitCode, timedOut, durationMs, passed, outputTail}` or `null` with `--no-run`; `preflight` is the same report `preflight` prints. Outside a repository the receipt can only be written to an explicit path with `--out`.
 
 ### `ready`
 
@@ -980,6 +980,17 @@ Tools: `review`, `invariants`, `test_fix`, `fix`, `test_gen`, `docgen`, `custom`
 `mitosis` makes a large diff reviewable: `mitosis plan --strategy dir|file|type` partitions the change into an ordered commit sequence, and `mitosis apply --confirm` replays it in a shadow worktree, commits each group, optionally runs the test command after every commit, and exposes the result as a branch plus patch files in `.oc-pilot/mitosis`. Config changes come first, then source, tests and docs. If a commit fails tests, the branch stops there for inspection; a skipped test run is reported as skipped, not as a pass.
 
 `intent set --criteria docs/acceptance.md` saves up to 30 acceptance criteria and the current committed HEAD plus tracked diff fingerprint in `.oc-pilot/intent.json`; untracked files are excluded, and replacing the snapshot requires `--replace`. `intent drift` compares that snapshot with the current HEAD and tracked diff and flags all criteria for re-review if either changed. It does not decide whether any criterion is satisfied; use `intent check --criteria docs/acceptance.md` for a model-backed, evidence-bearing assessment (`met`, `partial`, `unmet` or `unverifiable`). A model verdict is attached only when its response has an exact normalized criterion-text match; missing or ambiguous duplicate verdicts remain `unverifiable`. Add `--receipt-out intent-receipt.json` to save that assessment, linked to the persisted criterion IDs, in a hash-covered receipt; the receipt rejects forged IDs and duplicate normalized criteria. Tests and preflight are recorded as not run, and neither they nor drift count as Intent satisfaction. `intent sphinx --request "..."` runs before code to surface questions, assumptions and testable criteria. A `met` result means the diff supports the criterion, not that the feature is correct in production.
+
+End-to-end evidence flow (use the same criteria file for `set` and `check`):
+
+```bash
+oc-pilot intent set --criteria docs/acceptance.md
+# make the change, then assess the diff
+oc-pilot intent check --criteria docs/acceptance.md --receipt-out .git/oc-pilot/intent-receipt.json
+oc-pilot receipt --verify --receipt .git/oc-pilot/intent-receipt.json
+```
+
+The assessment receipt binds the saved criterion IDs and checked diff, but its test and preflight fields are explicitly not run. Receipt integrity verification does not turn a model verdict into proof of production correctness.
 
 `scalpel` fixes a failure with the smallest change: give it a failing log (`--log`) or a command that reproduces the failure, and it asks the model for a minimal patch, applies the current diff plus the patch in a shadow worktree, runs the tests, and reports the blast radius — the symbols and references the patch touches. `[SCALPEL FIXED]` means the tests pass in the shadow; `--apply` writes the proven patch to the worktree. A rejected patch is never applied.
 

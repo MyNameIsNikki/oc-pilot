@@ -352,6 +352,9 @@ test("readReceipt rejects malformed nested fields instead of casting them", () =
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-invalid-receipt-"));
   const valid = buildReceipt(body(null));
   const malformed: unknown[] = [
+    { ...valid, version: RECEIPT_VERSION + 1 },
+    { ...valid, createdAt: "not-a-date" },
+    { ...valid, toolVersion: "" },
     { ...valid, tests: { ...valid.tests!, timedOut: "false" } },
     { ...valid, diff: { ...valid.diff, additions: -1 } },
     { ...valid, preflight: { ...valid.preflight, checks: null } },
@@ -365,6 +368,71 @@ test("readReceipt rejects malformed nested fields instead of casting them", () =
       writeFileSync(path, JSON.stringify(receipt), "utf8");
       assert.throws(() => readReceipt(path), /Не удалось прочитать квитанцию/);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("readReceipt fails closed on unsupported versions and invalid envelope metadata", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-receipt-envelope-"));
+  const valid = buildReceipt(body(null));
+  try {
+    const cases: unknown[] = [
+      { ...valid, version: RECEIPT_VERSION + 1 },
+      { ...valid, createdAt: "not-a-date" },
+      { ...valid, toolVersion: "" },
+      { ...valid, toolVersion: "x".repeat(101) },
+    ];
+    for (const [index, receipt] of cases.entries()) {
+      const path = join(dir, `invalid-envelope-${index}.json`);
+      writeFileSync(path, JSON.stringify(receipt), "utf8");
+      assert.throws(
+        () => readReceipt(path),
+        (error: unknown) => error instanceof Error && /Не удалось прочитать квитанцию/.test(error.message) &&
+          (index !== 0 || "hint" in error && typeof error.hint === "string" && /Версия 2 не поддерживается/.test(error.hint)),
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("readReceipt accepts a legacy v1 envelope without optional worktree or Intent fields", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-legacy-envelope-"));
+  const { worktreeHash: _worktreeHash, intentAssessment: _intentAssessment, ...legacy } = {
+    ...buildReceipt(body(null)),
+    worktreeHash: "a".repeat(64),
+    intentAssessment: undefined,
+  };
+  const path = join(dir, "legacy-v1.json");
+  try {
+    writeFileSync(path, JSON.stringify(legacy), "utf8");
+    const loaded = readReceipt(path);
+    assert.equal(loaded.version, RECEIPT_VERSION);
+    assert.equal(loaded.worktreeHash, undefined);
+    assert.equal(loaded.intentAssessment, undefined);
+    assert.equal(verifyReceipt(dir, loaded).hashOk, true);
+    assert.match(renderReceipt(loaded), /Квитанция:/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("verification warnings remain separate from hash integrity and evidence results", () => {
+  const dir = makeRepo();
+  try {
+    const receipt = buildReceipt(body(head(dir)));
+    const result = verifyReceipt(dir, receipt);
+    assert.equal(result.ok, true);
+    assert.equal(result.hashOk, true);
+    assert.equal(result.evidenceStatus, "incomplete");
+    assert.deepEqual(result.verificationWarnings, ["signature_missing", "worktree_unchecked"]);
+
+    const altered = { ...receipt, tests: { ...receipt.tests!, passed: false } };
+    const tamperedResult = verifyReceipt(dir, altered);
+    assert.equal(tamperedResult.hashOk, false);
+    assert.equal(tamperedResult.evidenceStatus, "failed");
+    assert.deepEqual(tamperedResult.verificationWarnings, ["signature_missing", "worktree_unchecked"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

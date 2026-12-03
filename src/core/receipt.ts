@@ -317,10 +317,11 @@ function isReceipt(value: unknown): value is Receipt {
   const intentCriterionTexts = intentCriteria.map((criterion) =>
     isRecord(criterion) && typeof criterion.text === "string" ? normalizedIntentCriterion(criterion.text) : undefined);
   if (
-    !Number.isSafeInteger(value.version) ||
+    value.version !== RECEIPT_VERSION ||
     value.tool !== "oc-pilot" ||
-    typeof value.toolVersion !== "string" ||
+    typeof value.toolVersion !== "string" || value.toolVersion.length < 1 || value.toolVersion.length > 100 ||
     typeof value.createdAt !== "string" ||
+    !Number.isFinite(Date.parse(value.createdAt)) ||
     !(value.commit === null || typeof value.commit === "string") ||
     !(value.branch === null || typeof value.branch === "string") ||
     typeof value.dirty !== "boolean" ||
@@ -415,8 +416,11 @@ export function readReceipt(path: string): Receipt {
     }
   }
   if (!isReceipt(parsed)) {
+    const unsupportedVersion = isRecord(parsed) && parsed.version !== RECEIPT_VERSION
+      ? ` Версия ${String(parsed.version)} не поддерживается; ожидается ${RECEIPT_VERSION}.`
+      : "";
     throw new PilotError(`Не удалось прочитать квитанцию: ${path}`, {
-      hint: "Структура файла не соответствует формату квитанции oc-pilot.",
+      hint: `Структура файла не соответствует формату квитанции oc-pilot.${unsupportedVersion}`,
       exitCode: 2,
     });
   }
