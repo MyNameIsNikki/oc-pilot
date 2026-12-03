@@ -77,7 +77,7 @@ test("receiptHash is stable and covers the body", () => {
     baselineDiffHash: "b".repeat(64),
     diffHash: "c".repeat(64),
     diffSource: "--diff changes.patch",
-    criteria: [{ id: "0123456789abcdef", text: "reset token expires", status: "met" as const, evidence: "src/reset.ts implements expiry" }],
+      criteria: [{ id: "a0d5b4fd56615b7e", text: "reset token expires", status: "met" as const, evidence: "src/reset.ts implements expiry" }],
   };
   assert.notEqual(receiptHash(body(null)), receiptHash({ ...body(null), intentAssessment: assessment }));
 });
@@ -91,7 +91,7 @@ test("intent assessment is optional, validated and rendered separately from test
       baselineDiffHash: "b".repeat(64),
       diffHash: "c".repeat(64),
       diffSource: "--diff changes.patch",
-      criteria: [{ id: "0123456789abcdef", text: "reset token expires", status: "met", evidence: "src/reset.ts implements expiry" }],
+      criteria: [{ id: "a0d5b4fd56615b7e", text: "reset token expires", status: "met", evidence: "src/reset.ts implements expiry" }],
     },
   });
   const legacy = buildReceipt(body(null));
@@ -103,6 +103,27 @@ test("intent assessment is optional, validated and rendered separately from test
     assert.match(renderReceipt(valid), /Intent assessment: модельная оценка сохранённых критериев \(met 1, partial 0, unmet 0, unverifiable 0\)/);
     assert.match(renderReceipt(valid), /Тесты и preflight не являются доказательством выполнения Intent/);
     assert.equal(receiptEvidence(valid).status, "incomplete");
+
+    const forgedIdPath = join(dir, "forged-id.json");
+    writeFileSync(forgedIdPath, JSON.stringify({
+      ...valid,
+      intentAssessment: {
+        ...valid.intentAssessment,
+        criteria: [{ ...valid.intentAssessment!.criteria[0], id: "0123456789abcdef" }],
+      },
+    }), "utf8");
+    assert.throws(() => readReceipt(forgedIdPath), /Не удалось прочитать квитанцию/);
+
+    const duplicatePath = join(dir, "duplicate-criteria.json");
+    const criterion = valid.intentAssessment!.criteria[0]!;
+    writeFileSync(duplicatePath, JSON.stringify({
+      ...valid,
+      intentAssessment: {
+        ...valid.intentAssessment,
+        criteria: [criterion, { ...criterion, text: " RESET TOKEN EXPIRES " }],
+      },
+    }), "utf8");
+    assert.throws(() => readReceipt(duplicatePath), /Не удалось прочитать квитанцию/);
 
     const legacyPath = join(dir, "legacy.json");
     writeFileSync(legacyPath, JSON.stringify(legacy), "utf8");

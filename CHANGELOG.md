@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.174.0
+
+- Harden Intent assessment receipts by validating canonical criterion IDs and rejecting duplicate normalized criteria before treating the receipt as well-formed.
+
 ## 0.173.15
 
 - Reject receipt artifacts containing duplicate preflight check IDs so duplicate entries cannot conceal missing required checks.

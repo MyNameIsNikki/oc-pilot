@@ -297,11 +297,25 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+function normalizedIntentCriterion(text: string): string {
+  return text.trim().toLocaleLowerCase("en-US");
+}
+
+function intentCriterionId(text: string): string {
+  return createHash("sha256").update(normalizedIntentCriterion(text), "utf8").digest("hex").slice(0, 16);
+}
+
 function isReceipt(value: unknown): value is Receipt {
   if (!isRecord(value)) return false;
   const preflightCheckIds = isRecord(value.preflight) && Array.isArray(value.preflight.checks)
     ? value.preflight.checks.map((check) => isRecord(check) ? check.id : undefined)
     : [];
+  const intentCriteria = isRecord(value.intentAssessment) && Array.isArray(value.intentAssessment.criteria)
+    ? value.intentAssessment.criteria
+    : [];
+  const intentCriterionIds = intentCriteria.map((criterion) => isRecord(criterion) ? criterion.id : undefined);
+  const intentCriterionTexts = intentCriteria.map((criterion) =>
+    isRecord(criterion) && typeof criterion.text === "string" ? normalizedIntentCriterion(criterion.text) : undefined);
   if (
     !Number.isSafeInteger(value.version) ||
     value.tool !== "oc-pilot" ||
@@ -350,9 +364,12 @@ function isReceipt(value: unknown): value is Receipt {
       Array.isArray(value.intentAssessment.criteria) && value.intentAssessment.criteria.length >= 1 && value.intentAssessment.criteria.length <= 30 &&
       value.intentAssessment.criteria.every((criterion) => isRecord(criterion) &&
         typeof criterion.id === "string" && /^[0-9a-f]{16}$/.test(criterion.id) &&
-        typeof criterion.text === "string" && criterion.text.trim().length >= 3 && criterion.text.length <= 2000 &&
+        typeof criterion.text === "string" && criterion.id === intentCriterionId(criterion.text) &&
+        criterion.text.trim().length >= 3 && criterion.text.length <= 2000 &&
         (criterion.status === "met" || criterion.status === "partial" || criterion.status === "unmet" || criterion.status === "unverifiable") &&
-        typeof criterion.evidence === "string" && criterion.evidence.length <= 800))
+        typeof criterion.evidence === "string" && criterion.evidence.length <= 800) &&
+      new Set(intentCriterionIds).size === intentCriterionIds.length &&
+      new Set(intentCriterionTexts).size === intentCriterionTexts.length)
   ) return false;
   return true;
 }
