@@ -2,7 +2,7 @@
 
 ## 0.174.0
 
-- Harden Intent assessment receipts by validating canonical criterion IDs and rejecting duplicate normalized criteria before treating the receipt as well-formed.
+- Harden Intent assessments end to end: require exact criterion-text matches, reject ambiguous duplicate model verdicts, and validate canonical IDs and unique criteria in receipts.
 
 ## 0.173.15
 

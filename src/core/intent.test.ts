@@ -74,7 +74,23 @@ test("parseIntentResults aligns verdicts and fills missing criteria", () => {
   assert.equal(parsed?.[0]?.evidence, "src/auth.ts");
   assert.equal(parsed?.[1]?.status, "unmet");
   assert.equal(parsed?.[2]?.status, "unverifiable");
+  assert.match(parsed?.[2]?.evidence ?? "", /точным текстом критерия/);
   assert.equal(parseIntentResults("not json", criteria), undefined);
+});
+
+test("parseIntentResults never assigns a verdict by position or chooses among duplicate matches", () => {
+  const wrongText = parseIntentResults(
+    '{"criteria":[{"text":"unrelated criterion","status":"met","evidence":"invented match"}]}',
+    ["required criterion"],
+  );
+  assert.equal(wrongText?.[0]?.status, "unverifiable");
+
+  const duplicated = parseIntentResults(
+    '{"criteria":[{"text":"required criterion","status":"met","evidence":"first"},{"text":" REQUIRED CRITERION ","status":"unmet","evidence":"second"}]}',
+    ["required criterion"],
+  );
+  assert.equal(duplicated?.[0]?.status, "unverifiable");
+  assert.match(duplicated?.[0]?.evidence ?? "", /несколько оценок/);
 });
 
 test("evaluateIntent reports met, partial, unmet and inconclusive", () => {

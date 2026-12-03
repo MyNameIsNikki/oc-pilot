@@ -301,19 +301,28 @@ export function parseIntentResults(text: string, criteria: string[]): IntentCrit
   );
   if (raw.length === 0) return undefined;
 
-  return criteria.map((criterion, index) => {
-    const byText = raw.find(
-      (item) => typeof item.text === "string" && item.text.trim().toLowerCase() === criterion.toLowerCase(),
-    );
-    const item = byText ?? raw[index];
+  const keyed = new Map<string, Record<string, unknown>[]>();
+  for (const item of raw) {
+    if (typeof item.text !== "string") continue;
+    const key = normalizedCriterion(item.text);
+    const matches = keyed.get(key) ?? [];
+    matches.push(item);
+    keyed.set(key, matches);
+  }
+
+  return criteria.map((criterion) => {
+    const matches = keyed.get(normalizedCriterion(criterion)) ?? [];
+    const item = matches.length === 1 ? matches[0] : undefined;
     const status =
       typeof item?.status === "string" &&
       ["met", "partial", "unmet", "unverifiable"].includes(item.status)
         ? (item.status as CriterionStatus)
         : "unverifiable";
-    const evidence = typeof item?.evidence === "string" && item.evidence.trim()
+    const evidence = matches.length > 1
+      ? "модель вернула несколько оценок для одного критерия"
+      : typeof item?.evidence === "string" && item.evidence.trim()
       ? item.evidence.trim().slice(0, 800)
-      : "модель не вернула доказательство";
+      : "модель не вернула оценку с точным текстом критерия";
     return { text: criterion, status, evidence };
   });
 }
