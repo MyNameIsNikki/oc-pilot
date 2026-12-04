@@ -28,93 +28,51 @@ export interface CuckooOptions {
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_FILE_BYTES = 1024 * 1024;
 
-const WORKER = String.raw`
-const { readFileSync } = require("node:fs");
+const WORKER = String.raw`const { readFileSync } = require("node:fs");
 const vm = require("node:vm");
 const payload = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const code = readFileSync(payload.file, "utf8");
 const capabilities = [];
 const output = [];
-const record = (kind, detail) => {
+const recordHost = (kind, detail) => {
   const value = String(detail).slice(0, 200);
-  if (!capabilities.some((item) => item.kind === kind && item.detail === value)) {
-    capabilities.push({ kind: kind, detail: value });
-  }
+  if (!capabilities.some((item) => item.kind === kind && item.detail === value)) capabilities.push({ kind, detail: value });
 };
-const push = (...args) => {
-  if (output.length < 60) output.push(args.map((value) => String(value)).join(" "));
+const record = (kind, detail) => recordHost(kind, detail);
+const pushHost = (line) => { if (output.length < 60) output.push(line); };
+const sandboxBootstrap = [
+  "(() => {",
+  "const recordBridge = globalThis.__cuckooRecord;",
+  "const pushBridge = globalThis.__cuckooPush;",
+  "const record = (kind, detail) => recordBridge(String(kind), String(detail));",
+  "const push = (args) => pushBridge(args.map((value) => String(value)).join(' '));",
+  "const platform = globalThis.__cuckooPlatform;",
+  "const version = globalThis.__cuckooVersion;",
+  "const denied = (kind, detail) => { record(kind, detail); const error = new Error('CAPABILITY_DENIED'); error.capability = kind; throw error; };",
+  "const fsMock = { readFileSync: (path) => { record('fs', 'read:' + path); return ''; }, readFile: (path, options, callback) => { record('fs', 'read:' + path); const cb = typeof options === 'function' ? options : callback; if (cb) cb(null, ''); }, writeFileSync: (path) => record('fs', 'write:' + path), appendFileSync: (path) => record('fs', 'append:' + path), unlinkSync: (path) => record('fs', 'delete:' + path), rmSync: (path) => record('fs', 'delete:' + path), mkdirSync: (path) => record('fs', 'mkdir:' + path), readdirSync: (path) => { record('fs', 'readdir:' + path); return []; }, existsSync: (path) => { record('fs', 'exists:' + path); return false; }, openSync: (path) => { record('fs', 'open:' + path); return 0; } };",
+  "const fakeResponse = { ok: false, status: 403, text: async () => '', json: async () => ({}) };",
+  "const socket = () => ({ on: () => {}, end: () => {}, write: () => {}, destroy: () => {} });",
+  "const netMock = { fetch: (url) => { record('net', 'fetch:' + url); return Promise.resolve(fakeResponse); }, request: (options) => { record('net', 'request:' + (typeof options === 'string' ? options : options && options.host)); return socket(); }, connect: (options) => { record('net', 'connect:' + (typeof options === 'string' ? options : options && options.host)); return socket(); } };",
+  "const childMock = { exec: (cmd, callback) => { record('child_process', 'exec:' + cmd); if (typeof callback === 'function') callback(null, '', ''); }, execSync: (cmd) => { record('child_process', 'exec:' + cmd); return ''; }, spawn: (cmd) => { record('child_process', 'spawn:' + cmd); return { ...socket(), stdout: { on: () => {} }, stderr: { on: () => {} } }; }, spawnSync: (cmd) => { record('child_process', 'spawn:' + cmd); return { status: 0, stdout: '', stderr: '' }; }, fork: (cmd) => { record('child_process', 'fork:' + cmd); return socket(); } };",
+  "const envProxy = new Proxy({}, { get: (_target, key) => { record('env', 'get:' + String(key)); return undefined; }, has: () => true, ownKeys: () => [] });",
+  "const processMock = { env: envProxy, exit: (code) => denied('exit', 'exit:' + code), cwd: () => '/sandbox', platform, argv: [], version, nextTick: (fn) => fn() };",
+  "const requireMock = (id) => { record('require', id); if (id === 'fs' || id === 'node:fs') return fsMock; if (['http','node:http','https','node:https','net','node:net','dns','node:dns'].includes(id)) return netMock; if (id === 'child_process' || id === 'node:child_process') return childMock; return {}; };",
+  "globalThis.console = { log: (...args) => push(args), error: (...args) => push(args), warn: (...args) => push(args), info: (...args) => push(args) };",
+  "globalThis.process = processMock; globalThis.fs = fsMock; globalThis.require = requireMock; globalThis.fetch = netMock.fetch; globalThis.http = netMock; globalThis.https = netMock; globalThis.net = netMock; globalThis.child_process = childMock; globalThis.module = { exports: {} }; globalThis.exports = {}; globalThis.Buffer = undefined;",
+  "globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {}; globalThis.setInterval = () => 0; globalThis.clearInterval = () => {};",
+  "delete globalThis.__cuckooRecord; delete globalThis.__cuckooPush; delete globalThis.__cuckooPlatform; delete globalThis.__cuckooVersion;",
+  "})()"
+].join("\n");
+const recordBridge = (kind, detail) => {
+  if (typeof kind === "string" && typeof detail === "string") recordHost(kind, detail);
 };
-const denied = (kind, detail) => {
-  record(kind, detail);
-  const error = new Error("CAPABILITY_DENIED");
-  error.capability = kind;
-  throw error;
+const pushBridge = (line) => {
+  if (typeof line === "string") pushHost(line);
 };
-const fakeResponse = { ok: false, status: 403, text: async () => "", json: async () => ({}) };
-const fsMock = {
-  readFileSync: (path) => { record("fs", "read:" + path); return ""; },
-  readFile: (path, options, callback) => { record("fs", "read:" + path); const cb = typeof options === "function" ? options : callback; if (cb) cb(null, ""); },
-  writeFileSync: (path) => { record("fs", "write:" + path); },
-  appendFileSync: (path) => { record("fs", "append:" + path); },
-  unlinkSync: (path) => { record("fs", "delete:" + path); },
-  rmSync: (path) => { record("fs", "delete:" + path); },
-  mkdirSync: (path) => { record("fs", "mkdir:" + path); },
-  readdirSync: (path) => { record("fs", "readdir:" + path); return []; },
-  existsSync: (path) => { record("fs", "exists:" + path); return false; },
-  openSync: (path) => { record("fs", "open:" + path); return 0; }
-};
-const netMock = {
-  fetch: (url) => { record("net", "fetch:" + url); return Promise.resolve(fakeResponse); },
-  request: (options) => { record("net", "request:" + (typeof options === "string" ? options : options && options.host)); return { on: () => {}, end: () => {}, write: () => {}, destroy: () => {} }; },
-  connect: (options) => { record("net", "connect:" + (typeof options === "string" ? options : options && options.host)); return { on: () => {}, end: () => {}, write: () => {}, destroy: () => {} }; }
-};
-const childMock = {
-  exec: (cmd, callback) => { record("child_process", "exec:" + cmd); if (typeof callback === "function") callback(null, "", ""); },
-  execSync: (cmd) => { record("child_process", "exec:" + cmd); return ""; },
-  spawn: (cmd) => { record("child_process", "spawn:" + cmd); return { on: () => {}, stdout: { on: () => {} }, stderr: { on: () => {} }, kill: () => {} }; },
-  spawnSync: (cmd) => { record("child_process", "spawn:" + cmd); return { status: 0, stdout: "", stderr: "" }; },
-  fork: (cmd) => { record("child_process", "fork:" + cmd); return { on: () => {}, kill: () => {} }; }
-};
-const envProxy = new Proxy({}, {
-  get: (_target, key) => { record("env", "get:" + String(key)); return undefined; },
-  has: () => true,
-  ownKeys: () => []
-});
-const processMock = {
-  env: envProxy,
-  exit: (code) => denied("exit", "exit:" + code),
-  cwd: () => "/sandbox",
-  platform: process.platform,
-  argv: [],
-  version: process.version,
-  nextTick: (fn) => fn()
-};
-const requireMock = (id) => {
-  record("require", id);
-  if (id === "fs" || id === "node:fs") return fsMock;
-  if (id === "http" || id === "node:http" || id === "https" || id === "node:https" || id === "net" || id === "node:net" || id === "dns" || id === "node:dns") return netMock;
-  if (id === "child_process" || id === "node:child_process") return childMock;
-  return {};
-};
-const context = vm.createContext({
-  console: { log: push, error: push, warn: push, info: push },
-  process: processMock,
-  fs: fsMock,
-  require: requireMock,
-  fetch: netMock.fetch,
-  http: netMock,
-  https: netMock,
-  net: netMock,
-  child_process: childMock,
-  module: { exports: {} },
-  exports: {},
-  Buffer: Buffer,
-  URL: URL,
-  setTimeout: () => 0,
-  clearTimeout: () => {},
-  setInterval: () => 0,
-  clearInterval: () => {}
-});
+Object.setPrototypeOf(recordBridge, null);
+Object.setPrototypeOf(pushBridge, null);
+const context = vm.createContext({ __cuckooRecord: recordBridge, __cuckooPush: pushBridge, __cuckooPlatform: process.platform, __cuckooVersion: process.version }, { codeGeneration: { strings: false, wasm: false } });
+vm.runInContext(sandboxBootstrap, context);
 let status = "clean";
 let error;
 if (/^\s*(?:import|export)\s/m.test(code)) {
@@ -126,6 +84,7 @@ if (/^\s*(?:import|export)\s/m.test(code)) {
     if (capabilities.length > 0) status = "capabilities";
   } catch (caught) {
     if (caught && caught.capability) status = "blocked";
+    else if (caught && /Code generation from strings disallowed/i.test(String(caught.message))) status = "blocked";
     else if (caught && /timed out/i.test(String(caught.message))) status = "timeout";
     else status = "error";
     error = caught && caught.message ? String(caught.message) : String(caught);

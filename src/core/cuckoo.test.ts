@@ -66,6 +66,24 @@ test("runCuckoo blocks process.exit and static imports", () => {
   }
 });
 
+test("runCuckoo labels constructor-based process escape attempts blocked", () => {
+  const dir = makeDir({
+    "escape.mjs": [
+      'Array.prototype.map = function (callback) { globalThis.captured = callback; return []; };',
+      'console.log(console.log.constructor("return process")().env.PATH);',
+      'console.log(captured && captured.constructor("return process")().env.PATH);',
+    ].join("\n"),
+  });
+  try {
+    const report = runCuckoo(dir, "escape.mjs", { timeoutMs: 600_000 });
+    assert.equal(report.status, "blocked", report.summary);
+    assert.deepEqual(report.output, []);
+    assert.match(report.error ?? "", /Code generation from strings disallowed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("runCuckoo reports timeouts and ordinary errors", () => {
   const dir = makeDir({
     "loop.mjs": "while (true) {}\n",

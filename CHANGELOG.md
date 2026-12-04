@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.7
+
+- Close a constructor escape in the instrumented Cuckoo VM that exposed the worker process through injected host callbacks. Create mocked capabilities inside the VM realm, restrict host bridges to primitive strings, and disable dynamic string/wasm code generation. This remains VM-level isolation, not an OS sandbox.
+- Full test suite: 983 passed, 1 Windows-specific skip; version 0.175.7.
+
 ## 0.175.6
 
 - Close a Node VM constructor escape that exposed the worker process through injected host functions; create sandbox APIs inside the VM context and disable dynamic string/wasm code generation. Keep normal function expressions working and classify code-generation denial as blocked.
