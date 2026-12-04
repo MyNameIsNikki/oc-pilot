@@ -25,7 +25,7 @@ const MAX_FILE_BYTES = 256_000;
 /** Startup budget for the worker process; the vm timeout still bounds the script. */
 const WORKER_STARTUP_MS = 10_000;
 
-const WORKER = `import { readFileSync } from "node:fs";
+const WORKER = String.raw`import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const payload = JSON.parse(readFileSync(process.argv[2], "utf8"));
@@ -34,25 +34,35 @@ const push = (...args) => output.push(args.map((value) => String(value)).join(" 
 const blocked = (label) => {
   throw new Error("PhantomError: " + label + " blocked");
 };
+const bootstrap = [
+  "(() => {",
+  "  const push = globalThis.__phantomPush;",
+  "  const blocked = globalThis.__phantomBlocked;",
+  "  const hostSetTimeout = globalThis.__phantomSetTimeout;",
+  "  const hostClearTimeout = globalThis.__phantomClearTimeout;",
+  "  const platform = globalThis.__phantomPlatform;",
+  "  globalThis.process = { env: {}, argv: [], cwd: () => '/sandbox', platform, exit: () => blocked('process.exit'), kill: () => blocked('process.kill') };",
+  "  globalThis.console = { log: (...args) => push(...args), info: (...args) => push(...args), warn: (...args) => push(...args), error: (...args) => push(...args) };",
+  "  globalThis.fetch = () => blocked('fetch');",
+  "  globalThis.require = (id) => blocked('require(' + id + ')');",
+  "  globalThis.setTimeout = (fn, ms) => { if (Number(ms) > 1000) throw new Error('PhantomError: long timer blocked'); return hostSetTimeout(fn, Number(ms)); };",
+  "  globalThis.clearTimeout = (timer) => hostClearTimeout(timer);",
+  "  delete globalThis.__phantomPush;",
+  "  delete globalThis.__phantomBlocked;",
+  "  delete globalThis.__phantomSetTimeout;",
+  "  delete globalThis.__phantomClearTimeout;",
+  "  delete globalThis.__phantomPlatform;",
+  "})()",
+].join("\n");
 const context = vm.createContext({
-  console: { log: push, info: push, warn: push, error: push },
-  fetch: () => blocked("fetch"),
-  require: (id) => blocked("require(" + id + ")"),
-  process: {
-    env: {},
-    argv: [],
-    cwd: () => "/sandbox",
-    platform: process.platform,
-    exit: () => blocked("process.exit"),
-    kill: () => blocked("process.kill"),
-  },
-  setTimeout: (fn, ms) => {
-    if (Number(ms) > 1000) throw new Error("PhantomError: long timer blocked");
-    return setTimeout(fn, Number(ms));
-  },
-  clearTimeout,
+  __phantomPush: push,
+  __phantomBlocked: blocked,
+  __phantomSetTimeout: setTimeout,
+  __phantomClearTimeout: clearTimeout,
+  __phantomPlatform: process.platform,
   Buffer: undefined,
-});
+}, { codeGeneration: { strings: false, wasm: false } });
+vm.runInContext(bootstrap, context);
 
 try {
   const code = readFileSync(payload.file, "utf8");
@@ -70,7 +80,7 @@ try {
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
-  const status = message.includes("PhantomError")
+  const status = message.includes("PhantomError") || message.includes("Code generation from strings disallowed")
     ? "blocked"
     : code === "ERR_SCRIPT_EXECUTION_TIMEOUT" || /timed out/i.test(message)
       ? "timeout"

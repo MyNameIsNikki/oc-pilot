@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.6
+
+- Close a Node VM constructor escape that exposed the worker process through injected host functions; create sandbox APIs inside the VM context and disable dynamic string/wasm code generation. Keep normal function expressions working and classify code-generation denial as blocked.
+- Full test suite: 982 passed, 1 Windows-specific skip; version 0.175.6.
+
 ## 0.175.5
 
 - Treat malformed signatures on direct receipt objects as invalid during verification, even when no public key is supplied; report the signature-format failure explicitly.

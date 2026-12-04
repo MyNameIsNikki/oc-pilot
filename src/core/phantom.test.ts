@@ -15,11 +15,13 @@ function makeRepo(files: Record<string, string>): string {
 }
 
 test("runSandbox executes a self-contained script and captures console", () => {
-  const dir = makeRepo({ "ok.mjs": 'console.log("hello");\nconsole.log(2 + 2);\n' });
+  const dir = makeRepo({
+    "ok.mjs": 'console.log("hello");\nconsole.log(2 + 2);\nconsole.log((() => 42)());\n',
+  });
   try {
     const result = runSandbox(dir, "ok.mjs");
     assert.equal(result.status, "ok");
-    assert.deepEqual(result.output, ["hello", "4"]);
+    assert.deepEqual(result.output, ["hello", "4", "42"]);
     assert.match(renderSandbox(result), /Sandbox: ok/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -38,6 +40,23 @@ test("runSandbox blocks static imports and require", () => {
     const cjs = runSandbox(dir, "blocked.cjs");
     assert.equal(cjs.status, "blocked");
     assert.match(cjs.error ?? "", /require\(node:fs\) blocked/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runSandbox blocks constructor-based access to the worker process", () => {
+  const dir = makeRepo({
+    "escape.mjs": [
+      'console.log(typeof (() => 1) === "function");',
+      'console.log(console.log.constructor("return process")().env.PATH);',
+      'console.log((async () => {}).constructor("return process")().env.PATH);',
+    ].join("\n"),
+  });
+  try {
+    const result = runSandbox(dir, "escape.mjs");
+    assert.equal(result.status, "blocked", result.error);
+    assert.deepEqual(result.output, ["true"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
