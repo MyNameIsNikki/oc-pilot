@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.4
+
+- Enforce canonical Base64 Ed25519 signatures both when loading receipt files and when verifying a receipt object directly, rejecting malformed encodings before crypto verification.
+- Full test suite: 981 passed, 1 Windows-specific skip; version 0.175.4.
+
 ## 0.175.3
 
 - Validate receipt signatures as canonical Base64 Ed25519 values with exactly 64 decoded bytes before accepting the receipt envelope.

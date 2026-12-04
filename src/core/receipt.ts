@@ -164,7 +164,7 @@ export function signReceipt(body: ReceiptBody, privateKeyPem: string): Receipt {
 }
 
 export function verifyReceiptSignature(receipt: Receipt, publicKeyPem: string): boolean {
-  if (!receipt.signature) return false;
+  if (!isCanonicalEd25519Signature(receipt.signature)) return false;
   try {
     return verify(
       null,

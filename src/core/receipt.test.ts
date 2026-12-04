@@ -18,6 +18,7 @@ import {
   saveReceipt,
   signReceipt,
   verifyReceipt,
+  verifyReceiptSignature,
   type ReceiptBody,
 } from "./receipt.js";
 
@@ -517,6 +518,21 @@ test("verifyReceipt rejects a receipt signed by another key", () => {
     assert.equal(checked.ok, false);
     assert.equal(checked.signature, "invalid");
     assert.match(checked.reason ?? "", /подпись/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("verifyReceiptSignature rejects noncanonical Base64 on direct inputs", () => {
+  const dir = makeRepo();
+  try {
+    const pair = generateReceiptKeyPair();
+    const signed = signReceipt(body(head(dir)), pair.privateKey);
+    assert.equal(verifyReceiptSignature(signed, pair.publicKey), true);
+    assert.equal(
+      verifyReceiptSignature({ ...signed, signature: `${signed.signature}!!!!` }, pair.publicKey),
+      false,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
