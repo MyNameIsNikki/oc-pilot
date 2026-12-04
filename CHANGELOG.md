@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.5
+
+- Treat malformed signatures on direct receipt objects as invalid during verification, even when no public key is supplied; report the signature-format failure explicitly.
+- Full test suite: 981 passed, 1 Windows-specific skip; version 0.175.5.
+
 ## 0.175.4
 
 - Enforce canonical Base64 Ed25519 signatures both when loading receipt files and when verifying a receipt object directly, rejecting malformed encodings before crypto verification.

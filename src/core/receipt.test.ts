@@ -533,6 +533,13 @@ test("verifyReceiptSignature rejects noncanonical Base64 on direct inputs", () =
       verifyReceiptSignature({ ...signed, signature: `${signed.signature}!!!!` }, pair.publicKey),
       false,
     );
+    const malformed = { ...signed, signature: `${signed.signature}!!!!` };
+    const checkedWithKey = verifyReceipt(dir, malformed, pair.publicKey);
+    assert.equal(checkedWithKey.signature, "invalid");
+    assert.match(checkedWithKey.reason ?? "", /формат подписи/);
+    const checkedWithoutKey = verifyReceipt(dir, malformed);
+    assert.equal(checkedWithoutKey.signature, "invalid");
+    assert.match(checkedWithoutKey.reason ?? "", /формат подписи/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

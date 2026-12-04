@@ -450,8 +450,11 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
       : "changed";
   const stale = (receipt.commit !== null && head !== null && receipt.commit !== head) || worktreeStatus === "changed";
 
+  const signatureFormatValid = signature === undefined || isCanonicalEd25519Signature(signature);
   const signatureStatus: ReceiptSignatureStatus =
-    publicKeyPem === undefined
+    !signatureFormatValid
+      ? "invalid"
+      : publicKeyPem === undefined
       ? signature
         ? "unchecked"
         : "missing"
@@ -477,8 +480,10 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
     reason = worktreeStatus === "changed"
       ? "рабочее дерево изменилось после создания квитанции"
       : `квитанция выдана для ${receipt.commit?.slice(0, 12)}, а HEAD сейчас ${head?.slice(0, 12)}`;
-  } else if (publicKeyPem !== undefined && signatureStatus === "invalid") {
-    reason = "подпись не совпадает: квитанция подписана другим ключом или изменена";
+  } else if (signatureStatus === "invalid") {
+    reason = !signatureFormatValid
+      ? "некорректный формат подписи квитанции"
+      : "подпись не совпадает: квитанция подписана другим ключом или изменена";
   } else if (publicKeyPem !== undefined && signatureStatus === "missing") {
     reason = "квитанция не подписана, а проверка требует подпись";
   }
