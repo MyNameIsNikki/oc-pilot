@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -114,6 +114,40 @@ test("removeQuarantine and clearQuarantine manage the store", () => {
 
     assert.equal(clearQuarantine(dir).removed, 1);
     assert.deepEqual(listQuarantine(dir, NOW).entries, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("malformed quarantine stores fail closed and are never overwritten", () => {
+  const dir = makeDir();
+  const path = join(dir, ".oc-pilot", "quarantine.json");
+  const malformed = JSON.stringify({ version: 1, entries: [{ test: "flaky.test.ts", owner: "", reason: "race", addedAt: "bad", expiresAt: "also bad" }] });
+  try {
+    mkdirSync(join(dir, ".oc-pilot"), { recursive: true });
+    writeFileSync(path, malformed, "utf8");
+
+    assert.throws(
+      () => addQuarantine(dir, { test: "new.test.ts", owner: "alice", reason: "new issue", days: 7, now: NOW }),
+      /Не удалось прочитать карантин/,
+    );
+    assert.equal(readFileSync(path, "utf8"), malformed);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("quarantine refuses oversized stores before parsing", () => {
+  const dir = makeDir();
+  const path = join(dir, ".oc-pilot", "quarantine.json");
+  try {
+    mkdirSync(join(dir, ".oc-pilot"), { recursive: true });
+    writeFileSync(path, "{}", "utf8");
+    truncateSync(path, 16 * 1024 * 1024 + 1);
+    assert.throws(
+      () => addQuarantine(dir, { test: "new.test.ts", owner: "alice", reason: "new issue", days: 7, now: NOW }),
+      /Не удалось прочитать карантин/,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

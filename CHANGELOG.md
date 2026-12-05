@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.11
+
+- Fail closed when the quarantine store is oversized, malformed, unsupported, or contains invalid/duplicate entries. Preserve the original data instead of silently filtering it or replacing it with an empty store.
+- Full test suite: 989 passed, 1 Windows-specific skip; version 0.175.11.
+
 ## 0.175.10
 
 - Validate Mirage v1 cassettes with bounded reads and strict nested-field checks before displaying or replaying them; malformed or oversized cassettes fail closed before the command runs. Clarify Mirage only records/replays intercepted fetch and Date behavior and is not a sandbox.
