@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.14
+
+- Fail closed when the antibody-signature store is malformed, unsupported, duplicated, non-regular or oversized; use bounded reads and preserve the existing store instead of silently dropping invalid signatures. Preserve legacy IDs such as `ab_test`.
+- Full test suite: 993 passed, 1 Windows-specific skip; version 0.175.14.
+
 ## 0.175.13
 
 - Make the Hemorrhage unrelated-diff regression deterministic by comparing stdout instead of short wall-clock timings; retain separate coverage for time-based measurements. This addresses a CI flake where scheduler jitter produced a statistically significant apparent improvement.

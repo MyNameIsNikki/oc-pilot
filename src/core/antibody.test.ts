@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
   clearAntibodies,
+  antibodyStorePath,
   forgetAntibody,
   learnAntibodies,
   listAntibodies,
@@ -159,6 +160,40 @@ test("forgetAntibody removes one signature and clearAntibodies removes the rest"
     const cleared = clearAntibodies(dir);
     assert.equal(cleared.removed, listed.signatures.length - 1);
     assert.deepEqual(listAntibodies(dir).signatures, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("malformed antibody stores fail closed and are not overwritten", () => {
+  const dir = makeRepo();
+  const path = antibodyStorePath(dir);
+  mkdirSync(join(dir, ".oc-pilot"), { recursive: true });
+  const raw = JSON.stringify({
+    version: 1,
+    signatures: [{ id: "legacy-id", rule: "sql-injection", severity: "invalid" }],
+  });
+  try {
+    writeFileSync(path, raw, "utf8");
+    assert.throws(() => learnAntibodies(dir), /cannot be read safely/);
+    assert.equal(readFileSync(path, "utf8"), raw);
+    assert.throws(() => listAntibodies(dir), /cannot be read safely/);
+    assert.throws(() => forgetAntibody(dir, "legacy-id"), /cannot be read safely/);
+    assert.throws(() => clearAntibodies(dir), /cannot be read safely/);
+    assert.equal(readFileSync(path, "utf8"), raw);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("antibody store rejects oversized files before parsing", () => {
+  const dir = makeRepo();
+  const path = antibodyStorePath(dir);
+  mkdirSync(join(dir, ".oc-pilot"), { recursive: true });
+  try {
+    writeFileSync(path, "{}", "utf8");
+    truncateSync(path, 16 * 1024 * 1024 + 1);
+    assert.throws(() => listAntibodies(dir), /cannot be read safely/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

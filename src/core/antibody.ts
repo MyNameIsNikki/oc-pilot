@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { collectAddedLines } from "./alien-dna.js";
+import { PilotError } from "./errors.js";
 import { scanSource, type SastSeverity } from "./sast.js";
 import { readRepository } from "./slop/collect.js";
 import { isCodeFile, isGeneratedPath, isTestFile } from "./slop/source.js";
@@ -65,6 +66,8 @@ export interface AntibodyClearResult {
 
 export const ANTIBODY_STORE = ".oc-pilot/antibodies.json";
 const STORE_VERSION = 1;
+const MAX_STORE_BYTES = 16 * 1024 * 1024;
+const MAX_SIGNATURES = 10_000;
 
 const KEYWORDS = new Set([
   "const",
@@ -133,26 +136,65 @@ function emptyStore(): AntibodyStore {
 
 export function readAntibodyStore(cwd: string): AntibodyStore {
   const path = antibodyStorePath(cwd);
-  if (!existsSync(path)) return emptyStore();
+  let fd: number | undefined;
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<AntibodyStore>;
-    if (parsed.version !== STORE_VERSION || !Array.isArray(parsed.signatures)) return emptyStore();
-    const signatures = parsed.signatures.filter((item): item is AntibodySignature => {
-      if (!item || typeof item !== "object") return false;
-      const record = item as Partial<AntibodySignature>;
-      return (
-        typeof record.id === "string" &&
-        typeof record.rule === "string" &&
-        typeof record.severity === "string" &&
-        typeof record.message === "string" &&
-        typeof record.snippet === "string" &&
-        typeof record.normalized === "string" &&
-        typeof record.createdAt === "string"
-      );
-    });
+    let pathInfo;
+    try {
+      pathInfo = lstatSync(path);
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return emptyStore();
+      throw error;
+    }
+    if (!pathInfo.isFile()) throw new Error("store is not a regular file");
+    fd = openSync(path, "r");
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.dev !== pathInfo.dev || info.ino !== pathInfo.ino || info.size > MAX_STORE_BYTES) {
+      throw new Error("store exceeds size limit or changed while opening");
+    }
+    const bytes = Buffer.allocUnsafe(MAX_STORE_BYTES + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const count = readSync(fd, bytes, length, bytes.length - length, null);
+      if (count === 0) break;
+      length += count;
+    }
+    if (length > MAX_STORE_BYTES) throw new Error("store exceeds size limit");
+    const parsed: unknown = JSON.parse(bytes.subarray(0, length).toString("utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid store envelope");
+    const envelope = parsed as Record<string, unknown>;
+    if (envelope.version !== STORE_VERSION || !Array.isArray(envelope.signatures) || envelope.signatures.length > MAX_SIGNATURES) {
+      throw new Error("unsupported store version or signature list");
+    }
+    const ids = new Set<string>();
+    const signatures: AntibodySignature[] = [];
+    for (const item of envelope.signatures) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("invalid signature entry");
+      const record = item as Record<string, unknown>;
+      if (
+        typeof record.id !== "string" || record.id.length < 1 || record.id.length > 200 ||
+        typeof record.rule !== "string" || record.rule.length < 1 || record.rule.length > 200 ||
+        (record.severity !== "high" && record.severity !== "medium" && record.severity !== "low") ||
+        typeof record.message !== "string" || record.message.length < 1 || record.message.length > 4000 ||
+        typeof record.snippet !== "string" || record.snippet.length < 1 || record.snippet.length > 4000 ||
+        typeof record.normalized !== "string" || record.normalized.length < 1 || record.normalized.length > 200 ||
+        !(record.file === undefined || typeof record.file === "string" && record.file.length >= 1 && record.file.length <= 2000) ||
+        typeof record.createdAt !== "string" || !Number.isFinite(Date.parse(record.createdAt)) ||
+        ids.has(record.id)
+      ) throw new Error("invalid or duplicate antibody signature");
+      ids.add(record.id);
+      signatures.push(record as unknown as AntibodySignature);
+    }
     return { version: STORE_VERSION, signatures };
-  } catch {
-    return emptyStore();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.slice(0, 160) : "invalid data";
+    throw new PilotError(`Antibody store cannot be read safely: ${ANTIBODY_STORE}`, {
+      hint: `The store was not changed. Preserve or repair it before retrying. Reason: ${reason}`,
+      exitCode: 2,
+    });
+  } finally {
+    if (fd !== undefined) {
+      try { closeSync(fd); } catch { /* Do not mask the read result. */ }
+    }
   }
 }
 
