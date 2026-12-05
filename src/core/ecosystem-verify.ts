@@ -284,12 +284,23 @@ export async function verifyEcosystem(
   changedFiles: string[],
   options: EcosystemVerifyOptions = {},
 ): Promise<EcosystemVerifyReport> {
+  const skippedFiles = Math.max(0, changedFiles.length - MAX_FILES);
   const declared = declaredPackages(cwd);
   const uses = new Map<string, ImportUse[]>();
+  const issues: EcosystemIssue[] = [];
   for (const file of changedFiles.slice(0, MAX_FILES)) {
     if (!existsSync(join(cwd, file))) continue;
     const text = readText(join(cwd, file), MAX_FILE_BYTES);
-    if (!text) continue;
+    if (!text) {
+      addIssue(issues, {
+        package: "(changed files)",
+        kind: "unresolved-entry",
+        severity: "low",
+        detail: `ecosystem import scan skipped unreadable or oversized file: ${file}`,
+        file,
+      });
+      continue;
+    }
     for (const use of namedImports(text, file)) {
       const name = packageNameOf(use.source);
       if (!name) continue;
@@ -299,7 +310,14 @@ export async function verifyEcosystem(
     }
   }
 
-  const issues: EcosystemIssue[] = [];
+  if (skippedFiles > 0) {
+    addIssue(issues, {
+      package: "(changed files)",
+      kind: "unresolved-entry",
+      severity: "low",
+      detail: `ecosystem import scan capped at ${String(MAX_FILES)} files; ${String(skippedFiles)} changed files were not checked`,
+    });
+  }
   const packages: PackageCheck[] = [];
   for (const [name, imports] of [...uses].sort(([left], [right]) => left.localeCompare(right))) {
     const entries = packageEntries(cwd, name);

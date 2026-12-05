@@ -163,3 +163,24 @@ test("verifyEcosystem checks new packages online for age and downloads", async (
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("verifyEcosystem reports when changed files are skipped by scan limits", async () => {
+  const dir = makeProject({
+    "package.json": JSON.stringify({ name: "demo", dependencies: {} }),
+    "src/oversized.ts": "x".repeat(1_000_001),
+    "src/app.ts": 'import { magic } from "ghost-package";\n',
+  });
+  try {
+    const files = ["src/oversized.ts", "src/app.ts", ...Array.from({ length: 200 }, (_, index) => `src/absent-${index}.ts`)];
+    const capped = await verifyEcosystem(dir, "", Array.from({ length: 201 }, (_, index) => `src/capped-${index}.ts`));
+    assert.equal(capped.status, "warn");
+    assert.ok(capped.issues.some((issue) => issue.detail.includes("1 changed files were not checked")));
+
+    const oversized = await verifyEcosystem(dir, "", files.slice(0, 2));
+    assert.equal(oversized.status, "fail");
+    assert.ok(oversized.issues.some((issue) => issue.file === "src/oversized.ts"));
+    assert.equal(oversized.packages[0]?.name, "ghost-package");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

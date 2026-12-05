@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.18
+
+- Report advisories when ecosystem import scans skip changed files due to scan limits or unreadable and oversized content.
+- Full test suite: 996 passed, 1 platform-specific skip; version 0.175.18.
+
 ## 0.175.17
 
 - Reject malformed architecture boundary policies as a whole, including unexpected fields and invalid rules, instead of accepting a partial policy.
