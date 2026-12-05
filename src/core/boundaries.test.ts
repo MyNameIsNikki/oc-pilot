@@ -52,6 +52,18 @@ test("parseBoundaryConfig validates rules and keeps reasons", () => {
     () => parseBoundaryConfig(JSON.stringify({ rules: [{ from: "src/ui/**" }] }), "architecture.json"),
     /без списка deny/,
   );
+  for (const invalid of [
+    null,
+    [],
+    { rules: [{ from: "src/ui/**", deny: ["src/db/**"] }, null] },
+    { rules: [{ from: "src/ui/**", deny: [] }] },
+    { rules: [{ from: "src/ui/**", deny: ["src/db/**"], enabled: false }] },
+    { rules: [{ from: "src/ui/**", deny: ["src/db/**"], reason: 42 }] },
+    { rules: [{ from: "src/ui/**", deny: ["src/db/**"] }], fallback: "allow" },
+    { rules: Array.from({ length: 1_001 }, () => ({ from: "src/**", deny: ["vendor/**"] })) },
+  ]) {
+    assert.throws(() => parseBoundaryConfig(JSON.stringify(invalid), "architecture.json"));
+  }
 });
 
 test("addedImports reads added imports and skips type-only imports", () => {

@@ -98,21 +98,46 @@ export function parseBoundaryConfig(text: string, path: string): BoundaryConfig 
       exitCode: 2,
     });
   }
-  const rules = (parsed as { rules?: unknown } | null)?.rules;
-  if (!Array.isArray(rules) || rules.length === 0) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new PilotError(`Некорректная конфигурация архитектуры: ${path}`, {
+      hint: 'Ожидается объект с массивом rules: {"rules":[{"from":"src/ui/**","deny":["src/db/**"]}]}.',
+      exitCode: 2,
+    });
+  }
+  const record = parsed as Record<string, unknown>;
+  const rules = record.rules;
+  if (Object.keys(record).some((key) => key !== "rules") || !Array.isArray(rules) || rules.length === 0 || rules.length > 1_000) {
     throw new PilotError(`В ${path} нет правил архитектуры`, {
-      hint: 'Ожидается {"rules":[{"from":"src/ui/**","deny":["src/db/**"]}]}.',
+      hint: 'Ожидается объект только с rules: массив из 1–1000 правил {"rules":[{"from":"src/ui/**","deny":["src/db/**"]}]}.',
       exitCode: 2,
     });
   }
   return {
     rules: rules.map((rule, index) => {
+      if (!rule || typeof rule !== "object" || Array.isArray(rule)) {
+        throw new PilotError(`Правило ${String(index + 1)} в ${path} должно быть объектом`, { exitCode: 2 });
+      }
       const value = rule as { from?: unknown; deny?: unknown; reason?: unknown };
+      if (Object.keys(value).some((key) => !["from", "deny", "reason"].includes(key))) {
+        throw new PilotError(`В правиле ${String(index + 1)} в ${path} есть неизвестные поля`, { exitCode: 2 });
+      }
       if (typeof value?.from !== "string" || !value.from.trim()) {
         throw new PilotError(`Правило ${String(index + 1)} в ${path} без from`, { exitCode: 2 });
       }
-      if (!Array.isArray(value.deny) || value.deny.some((item) => typeof item !== "string")) {
+      if (value.from.length > 500 || !Array.isArray(value.deny) || value.deny.length === 0 || value.deny.length > 1_000 || value.deny.some((item) => typeof item !== "string" || !item.trim() || item.length > 500)) {
         throw new PilotError(`Правило ${String(index + 1)} в ${path} без списка deny`, { exitCode: 2 });
+      }
+      try {
+        globToRegExp(value.from);
+        for (const pattern of value.deny as string[]) globToRegExp(pattern);
+      } catch {
+        throw new PilotError(`Некорректный glob в правиле ${String(index + 1)} в ${path}`, {
+          hint: "Проверьте шаблоны glob from и deny.",
+          exitCode: 2,
+        });
+      }
+      if (value.reason !== undefined && (typeof value.reason !== "string" || value.reason.length > 2_000)) {
+        throw new PilotError(`Некорректное пояснение в правиле ${String(index + 1)} в ${path}`, { exitCode: 2 });
       }
       return {
         from: value.from,

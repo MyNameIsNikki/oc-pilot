@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.17
+
+- Reject malformed architecture boundary policies as a whole, including unexpected fields and invalid rules, instead of accepting a partial policy.
+- Full test suite: 996 passed, 1 Windows-specific skip; version 0.175.17.
+
 ## 0.175.16
 
 - Reject Warden policies containing malformed, unsupported or invalid rules instead of silently dropping rules and weakening the configured policy.
