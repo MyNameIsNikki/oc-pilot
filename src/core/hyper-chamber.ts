@@ -41,12 +41,16 @@ import v8 from "node:v8";
 
 const payload = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const output = [];
-const push = (...args) => {
-  if (output.length >= 60) return;
-  output.push(args.map((value) => String(value)).join(" "));
+const pushHost = (line) => {
+  if (typeof line === "string" && output.length < 60) output.push(line);
 };
-const blocked = (label) => {
-  throw new Error("ChamberError: " + label + " blocked");
+const memoryUsageHost = () => JSON.stringify(process.memoryUsage());
+const hrtimeHost = (previous) => previous === "bigint"
+  ? process.hrtime.bigint().toString()
+  : JSON.stringify(previous === undefined ? process.hrtime() : process.hrtime(previous));
+const scheduleHost = (fn, ms, interval) => {
+  if (typeof fn !== "function") throw new TypeError("timer callback must be a function");
+  return schedule(fn, ms, interval);
 };
 
 const DAY_MS = 86400000;
@@ -83,40 +87,54 @@ const clearTimer = (id) => {
   timers.delete(id);
 };
 
-class FakeDate extends Date {
-  constructor(...args) {
-    if (args.length === 0) super(simulatedNow);
-    else super(...args);
-  }
-  static now() {
-    return simulatedNow;
-  }
+const pushBridge = (line) => pushHost(line);
+const memoryUsageBridge = () => memoryUsageHost();
+const hrtimeBridge = (previous) => hrtimeHost(previous);
+const scheduleBridge = (fn, ms, interval) => scheduleHost(fn, ms, interval);
+const clearTimerBridge = (id) => clearTimer(id);
+const gcBridge = () => {
+  if (typeof global.gc === "function") global.gc();
+};
+for (const bridge of [pushBridge, memoryUsageBridge, hrtimeBridge, scheduleBridge, clearTimerBridge, gcBridge]) {
+  Object.setPrototypeOf(bridge, null);
 }
-
+const sandboxBootstrap = [
+  "(() => {",
+  "const pushBridge = globalThis.__chamberPush;",
+  "const memoryUsageBridge = globalThis.__chamberMemoryUsage;",
+  "const hrtimeBridge = globalThis.__chamberHrtime;",
+  "const scheduleBridge = globalThis.__chamberSchedule;",
+  "const clearTimerBridge = globalThis.__chamberClearTimer;",
+  "const gcBridge = globalThis.__chamberGc;",
+  "const simulatedNow = globalThis.__chamberNow;",
+  "const blocked = (label) => { throw new Error('ChamberError: ' + label + ' blocked'); };",
+  "const push = (...args) => { if ((globalThis.__chamberOutputCount || 0) < 60) { globalThis.__chamberOutputCount = (globalThis.__chamberOutputCount || 0) + 1; pushBridge(args.map((value) => String(value)).join(' ')); } };",
+  "class FakeDate extends Date { constructor(...args) { if (args.length === 0) super(simulatedNow()); else super(...args); } static now() { return simulatedNow(); } }",
+  "const hrtime = (previous) => JSON.parse(hrtimeBridge(previous));",
+  "hrtime.bigint = () => BigInt(hrtimeBridge('bigint'));",
+  "globalThis.console = { log: (...args) => push(...args), info: (...args) => push(...args), warn: (...args) => push(...args), error: (...args) => push(...args), debug: (...args) => push(...args) };",
+  "globalThis.fetch = () => blocked('fetch'); globalThis.require = (id) => blocked('require(' + id + ')');",
+  "const processMock = { env: {}, argv: [], cwd: () => '/chamber', platform: globalThis.__chamberPlatform, exit: () => blocked('process.exit'), kill: () => blocked('process.kill'), memoryUsage: () => JSON.parse(memoryUsageBridge()), hrtime };",
+  "Object.defineProperty(processMock, 'platform', { value: globalThis.__chamberPlatform, enumerable: true }); globalThis.process = processMock;",
+  "globalThis.setTimeout = (fn, ms) => scheduleBridge(fn, ms, false); globalThis.setInterval = (fn, ms) => scheduleBridge(fn, ms, true); globalThis.clearTimeout = (id) => clearTimerBridge(id); globalThis.clearInterval = (id) => clearTimerBridge(id);",
+  "globalThis.Date = FakeDate; globalThis.gc = () => gcBridge(); globalThis.Buffer = undefined;",
+  "delete globalThis.__chamberPush; delete globalThis.__chamberMemoryUsage; delete globalThis.__chamberHrtime; delete globalThis.__chamberSchedule; delete globalThis.__chamberClearTimer; delete globalThis.__chamberGc; delete globalThis.__chamberNow; delete globalThis.__chamberPlatform; delete globalThis.__chamberOutputCount;",
+  "})()",
+].join("\\n");
 const context = vm.createContext({
-  console: { log: push, info: push, warn: push, error: push, debug: push },
-  fetch: () => blocked("fetch"),
-  require: (id) => blocked("require(" + id + ")"),
-  process: {
-    env: {},
-    argv: [],
-    cwd: () => "/chamber",
-    platform: process.platform,
-    exit: () => blocked("process.exit"),
-    kill: () => blocked("process.kill"),
-    memoryUsage: () => process.memoryUsage(),
-    hrtime: process.hrtime,
-  },
-  setTimeout: (fn, ms) => schedule(fn, ms, false),
-  setInterval: (fn, ms) => schedule(fn, ms, true),
-  clearTimeout: clearTimer,
-  clearInterval: clearTimer,
-  Date: FakeDate,
-  gc: () => {
-    if (typeof global.gc === "function") global.gc();
-  },
-  Buffer: undefined,
+  __chamberPush: pushBridge,
+  __chamberMemoryUsage: memoryUsageBridge,
+  __chamberHrtime: hrtimeBridge,
+  __chamberSchedule: scheduleBridge,
+  __chamberClearTimer: clearTimerBridge,
+  __chamberGc: gcBridge,
+  __chamberNow: () => simulatedNow,
+  __chamberPlatform: process.platform,
+  __chamberOutputCount: 0,
 }, { codeGeneration: { strings: false, wasm: false } });
+const nowBridge = context.__chamberNow;
+Object.setPrototypeOf(nowBridge, null);
+vm.runInContext(sandboxBootstrap, context);
 
 const code = readFileSync(payload.file, "utf8");
 const isModule = payload.file.endsWith(".mjs") || /^\\s*(?:import|export)\\b/m.test(code);

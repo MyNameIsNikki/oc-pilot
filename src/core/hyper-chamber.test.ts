@@ -75,13 +75,37 @@ test("constructor escape attempts are blocked in the hyper chamber", () => {
     "escape.mjs": [
       'export function run() {',
       '  console.log(console.log.constructor("return process")().env.PATH);',
+      '  console.log((async () => {}).constructor("return process")().env.PATH);',
       '}',
     ].join("\n"),
   });
   try {
     const result = runHyperChamber(dir, "escape.mjs", { budgetMs: 200 });
-    assert.equal(result.status, "ok", JSON.stringify(result));
-    assert.equal(result.output.some((line) => line.includes(process.env.PATH ?? "")), true);
+    assert.equal(result.status, "error", JSON.stringify(result));
+    assert.equal(result.output.some((line) => line.includes(process.env.PATH ?? "")), false);
+    assert.deepEqual(result.output, []);
+    assert.match(result.error ?? "", /Code generation from strings disallowed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sandbox functions and simulated Date stay available", () => {
+  const dir = makeRepo({
+    "date.mjs": [
+      'export async function run() {',
+      '  console.log(typeof (() => 7) === "function", typeof process.memoryUsage().heapUsed === "number", Date.now() === new Date().getTime());',
+      '  console.log(Array.isArray(process.hrtime()), typeof process.hrtime.bigint() === "bigint");',
+      '  await new Promise((resolve) => setTimeout(() => { console.log("timer fired"); resolve(); }, 0));',
+      '}',
+    ].join("\n"),
+  });
+  try {
+    const result = runHyperChamber(dir, "date.mjs", { budgetMs: 200 });
+    assert.equal(result.status, "ok", result.summary);
+    assert.ok(result.output.some((line) => line.startsWith("true true true")));
+    assert.ok(result.output.includes("true true"));
+    assert.ok(result.output.includes("timer fired"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

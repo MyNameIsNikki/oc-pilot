@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.9
+
+- Correct the Hyper Chamber constructor-escape regression test, which previously asserted the host-process leak, and isolate injected capabilities inside the VM realm with dynamic code generation disabled. Existing simulated time, timers, and telemetry remain covered. VM execution is not OS isolation.
+- Full test suite: 985 passed, 1 Windows-specific skip; version 0.175.9.
+
 ## 0.175.8
 
 - Disable dynamic string and WebAssembly code generation in the Hyper Chamber VM; regression coverage confirms constructor-based access to the worker process is blocked. This is defense-in-depth for a VM, not OS-level isolation.
