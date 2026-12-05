@@ -70,6 +70,23 @@ test("static imports are blocked", () => {
   }
 });
 
+test("constructor escape attempts are blocked in the hyper chamber", () => {
+  const dir = makeRepo({
+    "escape.mjs": [
+      'export function run() {',
+      '  console.log(console.log.constructor("return process")().env.PATH);',
+      '}',
+    ].join("\n"),
+  });
+  try {
+    const result = runHyperChamber(dir, "escape.mjs", { budgetMs: 200 });
+    assert.equal(result.status, "ok", JSON.stringify(result));
+    assert.equal(result.output.some((line) => line.includes(process.env.PATH ?? "")), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("an infinite loop stops as a timeout", () => {
   const dir = makeRepo({ "loop.mjs": "export function run() { while (true) {} }\n" });
   try {

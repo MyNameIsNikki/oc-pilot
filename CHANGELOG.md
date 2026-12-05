@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.8
+
+- Disable dynamic string and WebAssembly code generation in the Hyper Chamber VM; regression coverage confirms constructor-based access to the worker process is blocked. This is defense-in-depth for a VM, not OS-level isolation.
+- Full test suite: 984 passed, 1 Windows-specific skip; version 0.175.8.
+
 ## 0.175.7
 
 - Close a constructor escape in the instrumented Cuckoo VM that exposed the worker process through injected host callbacks. Create mocked capabilities inside the VM realm, restrict host bridges to primitive strings, and disable dynamic string/wasm code generation. This remains VM-level isolation, not an OS sandbox.

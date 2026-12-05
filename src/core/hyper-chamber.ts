@@ -116,7 +116,7 @@ const context = vm.createContext({
     if (typeof global.gc === "function") global.gc();
   },
   Buffer: undefined,
-});
+}, { codeGeneration: { strings: false, wasm: false } });
 
 const code = readFileSync(payload.file, "utf8");
 const isModule = payload.file.endsWith(".mjs") || /^\\s*(?:import|export)\\b/m.test(code);
