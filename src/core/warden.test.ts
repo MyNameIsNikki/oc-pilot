@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -58,13 +58,12 @@ test("globToRegExp matches files, wildcards and double wildcards", () => {
   assert.ok(!globToRegExp("**/*.pem").test("certs/server.pem.bak"));
 });
 
-test("parseWardenPolicy accepts rules and rejects malformed input", () => {
+test("parseWardenPolicy accepts valid rules and rejects malformed input", () => {
   const policy = parseWardenPolicy(
     JSON.stringify({
       version: 1,
       rules: [
         { kind: "forbid-paths", name: "env", patterns: [".env"] },
-        { kind: "nonsense" },
         { kind: "max-files", max: 5 },
       ],
     }),
@@ -74,6 +73,23 @@ test("parseWardenPolicy accepts rules and rejects malformed input", () => {
   assert.equal(policy?.rules[1]?.max, 5);
   assert.equal(parseWardenPolicy("not json"), undefined);
   assert.equal(parseWardenPolicy('{"version":2,"rules":[]}'), undefined);
+  assert.equal(parseWardenPolicy(JSON.stringify({ version: 1, rules: [{ kind: "forbid-paths" }] })), undefined);
+  assert.equal(parseWardenPolicy(JSON.stringify({ version: 1, rules: [{ kind: "forbid-content", patterns: ["["] }] })), undefined);
+  assert.equal(parseWardenPolicy(JSON.stringify({ version: 1, rules: [{ kind: "max-files", max: -1 }] })), undefined);
+  assert.equal(parseWardenPolicy(JSON.stringify({ version: 1, rules: [{ kind: "forbid-paths", patterns: ["x"], unknown: true }] })), undefined);
+});
+
+test("readWardenPolicy fails closed for a malformed file instead of ignoring invalid rules", () => {
+  const dir = makeDir();
+  try {
+    const path = join(dir, ".oc-pilot", "policy.json");
+    mkdirSync(join(dir, ".oc-pilot"), { recursive: true });
+    const invalid = JSON.stringify({ version: 1, rules: [{ kind: "forbid-paths", patterns: [".env"] }, { kind: "unknown" }] });
+    writeFileSync(path, invalid, "utf8");
+    assert.throws(() => readWardenPolicy(dir), /Некорректная политика/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("checkWardenPolicy flags lockfiles, eval and missing tests", () => {

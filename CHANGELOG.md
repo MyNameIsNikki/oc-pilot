@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.16
+
+- Reject Warden policies containing malformed, unsupported or invalid rules instead of silently dropping rules and weakening the configured policy.
+- Full test suite: 996 passed, 1 Windows-specific skip; version 0.175.16.
+
 ## 0.175.15
 
 - Fail closed when a finding baseline is malformed, unsupported, oversized or contains invalid/duplicate entries; use a bounded descriptor read and preserve prior findings instead of treating corrupt data as an empty baseline.

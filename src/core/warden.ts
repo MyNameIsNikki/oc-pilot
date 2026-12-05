@@ -115,20 +115,42 @@ export function parseWardenPolicy(text: string): WardenPolicy | undefined {
   const record = parsed as Record<string, unknown>;
   if (record.version !== POLICY_VERSION || !Array.isArray(record.rules)) return undefined;
 
+  if (record.rules.length > 1_000) return undefined;
   const rules: WardenRule[] = [];
   for (const item of record.rules) {
-    if (!item || typeof item !== "object") continue;
+    if (!item || typeof item !== "object" || Array.isArray(item)) return undefined;
     const rule = item as Record<string, unknown>;
+    if (Object.keys(rule).some((key) => !["kind", "name", "message", "patterns", "max"].includes(key))) return undefined;
     const kind = rule.kind;
-    if (typeof kind !== "string" || !RULE_KINDS.has(kind as WardenRuleKind)) continue;
+    if (typeof kind !== "string" || !RULE_KINDS.has(kind as WardenRuleKind)) return undefined;
     const entry: WardenRule = { kind: kind as WardenRuleKind };
-    if (typeof rule.name === "string" && rule.name.trim()) entry.name = rule.name.trim();
-    if (typeof rule.message === "string" && rule.message.trim()) entry.message = rule.message.trim();
-    if (Array.isArray(rule.patterns)) {
-      const patterns = rule.patterns.filter((pattern): pattern is string => typeof pattern === "string" && pattern.length > 0);
-      if (patterns.length > 0) entry.patterns = patterns;
+    if (rule.name !== undefined) {
+      if (typeof rule.name !== "string" || !rule.name.trim() || rule.name.length > 200) return undefined;
+      entry.name = rule.name.trim();
     }
-    if (typeof rule.max === "number" && Number.isInteger(rule.max) && rule.max >= 0) entry.max = rule.max;
+    if (rule.message !== undefined) {
+      if (typeof rule.message !== "string" || !rule.message.trim() || rule.message.length > 2_000) return undefined;
+      entry.message = rule.message.trim();
+    }
+    if (["forbid-paths", "forbid-content", "forbid-deps", "forbid-extensions"].includes(kind)) {
+      if (!Array.isArray(rule.patterns) || rule.patterns.length === 0 || rule.patterns.length > 1_000 ||
+        rule.patterns.some((pattern) => typeof pattern !== "string" || !pattern.trim() || pattern.length > 2_000)) {
+        return undefined;
+      }
+      const patterns = rule.patterns as string[];
+      if (kind === "forbid-content" && patterns.some((pattern) => {
+        try { new RegExp(pattern); return false; } catch { return true; }
+      })) return undefined;
+      entry.patterns = patterns;
+    } else if (rule.patterns !== undefined) {
+      return undefined;
+    }
+    if (kind === "max-files") {
+      if (typeof rule.max !== "number" || !Number.isSafeInteger(rule.max) || rule.max < 0) return undefined;
+      entry.max = rule.max;
+    } else if (rule.max !== undefined) {
+      return undefined;
+    }
     rules.push(entry);
   }
   return { version: POLICY_VERSION, rules };
@@ -137,7 +159,14 @@ export function parseWardenPolicy(text: string): WardenPolicy | undefined {
 export function readWardenPolicy(cwd: string): WardenPolicy | undefined {
   const path = wardenPolicyPath(cwd);
   if (!existsSync(path)) return undefined;
-  return parseWardenPolicy(readFileSync(path, "utf8"));
+  const policy = parseWardenPolicy(readFileSync(path, "utf8"));
+  if (!policy) {
+    throw new PilotError(`Некорректная политика: ${path}`, {
+      hint: "Файл должен содержать только корректные правила Warden. Исправьте его; проверка не продолжена.",
+      exitCode: 2,
+    });
+  }
+  return policy;
 }
 
 export function initWardenPolicy(cwd: string, force: boolean): { written: string; existed: boolean } {
