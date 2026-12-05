@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.12
+
+- Fail closed on malformed, unsupported, duplicate, non-regular or oversized vaccine stores; use a bounded descriptor read and preserve existing bytes rather than silently dropping invalid entries. Keep compatibility with existing non-generated IDs such as `vac_test`.
+- Full test suite: 991 passed, 1 Windows-specific skip; version 0.175.12.
+
 ## 0.175.11
 
 - Fail closed when the quarantine store is oversized, malformed, unsupported, or contains invalid/duplicate entries. Preserve the original data instead of silently filtering it or replacing it with an empty store.

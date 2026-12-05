@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runShellCommand } from "./command.js";
 import { PilotError } from "./errors.js";
@@ -62,6 +62,8 @@ const STORE_VERSION = 1;
 const TEST_FILE = ".oc-pilot/vaccine.test.mjs";
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_OUTPUT = 4_000;
+const MAX_STORE_BYTES = 16 * 1024 * 1024;
+const MAX_VACCINES = 10_000;
 
 function cap(output: string): string {
   return output.length > MAX_OUTPUT ? output.slice(-MAX_OUTPUT) : output;
@@ -224,27 +226,81 @@ export function vaccineStorePath(cwd: string): string {
 
 export function readVaccineStore(cwd: string): VaccineStore {
   const path = vaccineStorePath(cwd);
-  if (!existsSync(path)) return emptyStore();
+  let fd: number | undefined;
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<VaccineStore>;
-    if (parsed.version !== STORE_VERSION || !Array.isArray(parsed.vaccines)) return emptyStore();
-    const vaccines = parsed.vaccines.filter((item): item is VaccineRecord => {
-      if (!item || typeof item !== "object") return false;
+    let pathInfo;
+    try {
+      pathInfo = lstatSync(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyStore();
+      throw error;
+    }
+    if (!pathInfo.isFile()) throw new Error("vaccine store is not a regular file");
+    fd = openSync(path, "r");
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.dev !== pathInfo.dev || info.ino !== pathInfo.ino || info.size > MAX_STORE_BYTES) {
+      throw new Error("vaccine store exceeds size limit");
+    }
+    const bytes = Buffer.allocUnsafe(MAX_STORE_BYTES + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const read = readSync(fd, bytes, length, bytes.length - length, null);
+      if (read === 0) break;
+      length += read;
+    }
+    if (length > MAX_STORE_BYTES) throw new Error("vaccine store exceeds size limit");
+    const parsed = JSON.parse(bytes.subarray(0, length).toString("utf8")) as Partial<VaccineStore>;
+    if (parsed.version !== STORE_VERSION || !Array.isArray(parsed.vaccines) || parsed.vaccines.length > MAX_VACCINES) {
+      throw new Error("invalid vaccine envelope");
+    }
+    const ids = new Set<string>();
+    const vaccines: VaccineRecord[] = [];
+    for (const item of parsed.vaccines) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("invalid vaccine entry");
       const record = item as Partial<VaccineRecord>;
-      return (
-        typeof record.id === "string" &&
-        typeof record.createdAt === "string" &&
-        typeof record.bug === "string" &&
-        typeof record.fix === "string" &&
-        typeof record.testFile === "string" &&
-        typeof record.command === "string" &&
-        typeof record.reason === "string"
-      );
-    });
+      if (
+        typeof record.id !== "string" || !/^vac_[a-zA-Z0-9_-]{1,64}$/.test(record.id) ||
+        typeof record.createdAt !== "string" || !isCanonicalTimestamp(record.createdAt) ||
+        typeof record.bug !== "string" || !/^[a-f0-9]{40,64}$/i.test(record.bug) ||
+        typeof record.fix !== "string" || !/^[a-f0-9]{40,64}$/i.test(record.fix) ||
+        typeof record.testFile !== "string" || record.testFile !== `${VACCINE_DIR}/${record.id}.test.mjs` ||
+        typeof record.command !== "string" || record.command.trim().length === 0 || record.command.length > 4000 ||
+        typeof record.reason !== "string" || record.reason.trim().length === 0 || record.reason.length > 4000 ||
+        ids.has(record.id)
+      ) throw new Error("invalid vaccine entry");
+      ids.add(record.id);
+      vaccines.push({
+        id: record.id,
+        createdAt: record.createdAt,
+        bug: record.bug,
+        fix: record.fix,
+        testFile: record.testFile,
+        command: record.command,
+        reason: record.reason,
+      });
+    }
     return { version: STORE_VERSION, vaccines };
-  } catch {
-    return emptyStore();
+  } catch (error) {
+    const detail = error instanceof Error ? ` Причина: ${error.message.slice(0, 200)}.` : "";
+    throw new PilotError(`Не удалось прочитать хранилище вакцин: ${path}`, {
+      hint: `Файл повреждён, не является обычным файлом, превышает 16 МиБ или не соответствует формату v1; сохраните копию и исправьте его. Запись отменена, чтобы не затереть данные.${detail}`,
+      exitCode: 2,
+    });
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        // Do not mask read/validation failure with a best-effort close error.
+      }
+    }
   }
+}
+
+function isCanonicalTimestamp(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  const milliseconds = Date.parse(value);
+  return Number.isFinite(milliseconds) && new Date(milliseconds).toISOString() === value;
 }
 
 function writeVaccineStore(cwd: string, store: VaccineStore): void {

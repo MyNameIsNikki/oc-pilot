@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -12,6 +12,7 @@ import {
   runVaccines,
   storeVaccine,
   verifyVaccine,
+  vaccineStorePath,
   type VaccineHypothesis,
 } from "./vaccine.js";
 
@@ -151,6 +152,39 @@ test("forgetVaccine and clearVaccines remove stored vaccines", () => {
     });
     assert.equal(clearVaccines(repo.dir).removed, 1);
     assert.deepEqual(listVaccines(repo.dir).vaccines, []);
+  } finally {
+    rmSync(repo.dir, { recursive: true, force: true });
+  }
+});
+
+test("malformed vaccine stores fail closed and are not overwritten", () => {
+  const repo = makeRepo();
+  try {
+    mkdirSync(join(repo.dir, ".oc-pilot"), { recursive: true });
+    const path = vaccineStorePath(repo.dir);
+    const original = JSON.stringify({ version: 1, vaccines: [{ id: "broken" }] });
+    writeFileSync(path, original, "utf8");
+    assert.throws(() => storeVaccine(repo.dir, {
+      bug: repo.bug,
+      fix: repo.fix,
+      command: "node --test {file}",
+      reason: "do not overwrite malformed store",
+      test: hypothesis("2").test,
+    }), /Не удалось прочитать хранилище вакцин/);
+    assert.equal(readFileSync(path, "utf8"), original);
+  } finally {
+    rmSync(repo.dir, { recursive: true, force: true });
+  }
+});
+
+test("vaccine reader rejects oversized store files before parsing", () => {
+  const repo = makeRepo();
+  try {
+    mkdirSync(join(repo.dir, ".oc-pilot"), { recursive: true });
+    const path = vaccineStorePath(repo.dir);
+    writeFileSync(path, "{}", "utf8");
+    truncateSync(path, 16 * 1024 * 1024 + 1);
+    assert.throws(() => listVaccines(repo.dir), /Не удалось прочитать хранилище вакцин/);
   } finally {
     rmSync(repo.dir, { recursive: true, force: true });
   }
