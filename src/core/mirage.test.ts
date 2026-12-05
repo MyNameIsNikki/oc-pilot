@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -132,6 +132,52 @@ test("mirage replays Date.now deterministically", async () => {
       timeoutMs: 20_000,
     });
     assert.equal(replayed.output, recorded.output);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mirage rejects malformed cassette envelopes and entries before running replay", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mirage-invalid-"));
+  try {
+    const commandFile = join(dir, "should-not-run.txt");
+    writeFileSync(join(dir, "should-not-run.mjs"), `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(commandFile)}, "ran");`);
+    const command = "node should-not-run.mjs";
+    const valid = {
+      version: 1,
+      createdAt: new Date().toISOString(),
+      entries: [{ kind: "fetch", method: "GET", url: "https://example.test", status: 200, headers: {}, body: "ok" }],
+      clock: [1],
+    };
+    const invalidCases: unknown[] = [
+      { ...valid, version: 2 },
+      { ...valid, entries: [{ ...valid.entries[0], status: 999 }] },
+      { ...valid, entries: [{ ...valid.entries[0], headers: { authorization: 42 } }] },
+      { ...valid, clock: ["later"] },
+      { ...valid, clock: [-1] },
+    ];
+    for (const [index, cassette] of invalidCases.entries()) {
+      const path = join(dir, `invalid-${index}.json`);
+      writeFileSync(path, JSON.stringify(cassette), "utf8");
+      assert.equal(readCassette(path), undefined);
+      await assert.rejects(
+        runMirage(dir, { mode: "replay", command, cassette: path }),
+        /Некорректная кассета Mirage/,
+      );
+    }
+    assert.equal(existsSync(commandFile), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mirage refuses oversized cassette files before parsing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mirage-large-"));
+  const path = join(dir, "large.json");
+  try {
+    writeFileSync(path, "{}", "utf8");
+    truncateSync(path, 16 * 1024 * 1024 + 1);
+    assert.equal(readCassette(path), undefined);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

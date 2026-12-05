@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -45,15 +45,83 @@ export interface MirageOptions {
 
 export const MIRAGE_DIR = ".oc-pilot/mirage";
 const DEFAULT_TIMEOUT_MS = 300_000;
+const MAX_CASSETTE_BYTES = 16 * 1024 * 1024;
+
+function parseCassette(value: unknown): MirageCassette | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  if (record.version !== 1 || typeof record.createdAt !== "string" || !Number.isFinite(Date.parse(record.createdAt))) return undefined;
+  if (!Array.isArray(record.entries) || record.entries.length > 100_000 || !Array.isArray(record.clock) || record.clock.length > 100_000) return undefined;
+  if (!record.clock.every((item) => typeof item === "number" && Number.isSafeInteger(item) && item >= 0)) return undefined;
+  for (const entry of record.entries) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return undefined;
+    const item = entry as Record<string, unknown>;
+    if (
+      item.kind !== "fetch" || typeof item.method !== "string" || item.method.length < 1 || item.method.length > 32 ||
+      typeof item.url !== "string" || item.url.length < 1 || item.url.length > 8192 ||
+      typeof item.status !== "number" || !Number.isSafeInteger(item.status) || item.status < 100 || item.status > 599 ||
+      !item.headers || typeof item.headers !== "object" || Array.isArray(item.headers) ||
+      !Object.entries(item.headers).every(([key, header]) => key.length <= 512 && typeof header === "string" && header.length <= 16_384) ||
+      typeof item.body !== "string" || item.body.length > MAX_CASSETTE_BYTES
+    ) return undefined;
+  }
+  return record as unknown as MirageCassette;
+}
+
+function readBoundedCassetteJson(path: string): unknown {
+  let fd: number | undefined;
+  try {
+    const pathInfo = lstatSync(path);
+    if (!pathInfo.isFile()) return undefined;
+    fd = openSync(path, "r");
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.dev !== pathInfo.dev || info.ino !== pathInfo.ino || info.size > MAX_CASSETTE_BYTES) return undefined;
+    const bytes = Buffer.allocUnsafe(MAX_CASSETTE_BYTES + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const read = readSync(fd, bytes, length, bytes.length - length, null);
+      if (read === 0) break;
+      length += read;
+    }
+    if (length > MAX_CASSETTE_BYTES) return undefined;
+    return JSON.parse(bytes.subarray(0, length).toString("utf8")) as unknown;
+  } catch {
+    return undefined;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        // Preserve the parse result when best-effort close fails.
+      }
+    }
+  }
+}
+
+function readCassetteFile(path: string): MirageCassette | undefined {
+  return parseCassette(readBoundedCassetteJson(path));
+}
 
 const PRELOAD = String.raw`
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+const MAX_CASSETTE_BYTES = 16 * 1024 * 1024;
+const parseCassette = ${parseCassette.toString()};
 const mode = process.env.MIRAGE_MODE;
 const cassettePath = process.env.MIRAGE_CASSETTE;
-const cassette = mode === "replay"
-  ? JSON.parse(readFileSync(cassettePath, "utf8"))
-  : { version: 1, createdAt: new Date().toISOString(), entries: [], clock: [] };
+let cassette;
+if (mode === "replay") {
+  try {
+    cassette = statSync(cassettePath).size <= MAX_CASSETTE_BYTES
+      ? parseCassette(JSON.parse(readFileSync(cassettePath, "utf8")))
+      : undefined;
+  } catch {
+    cassette = undefined;
+  }
+} else {
+  cassette = { version: 1, createdAt: new Date().toISOString(), entries: [], clock: [] };
+}
+if (mode === "replay" && !cassette) throw new Error("MIRAGE INVALID CASSETTE");
 const realFetch = globalThis.fetch;
 const RealDate = Date;
 let clockIndex = 0;
@@ -125,21 +193,22 @@ export function miragePath(cwd: string, cassette: string): string {
 
 export function readCassette(path: string): MirageCassette | undefined {
   if (!existsSync(path)) return undefined;
-  try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<MirageCassette>;
-    if (parsed.version !== 1 || !Array.isArray(parsed.entries) || !Array.isArray(parsed.clock)) return undefined;
-    return parsed as MirageCassette;
-  } catch {
-    return undefined;
-  }
+  return readCassetteFile(path);
 }
 
 /** Runs a command with fetch/Date recorded or replayed from a cassette. */
 export async function runMirage(cwd: string, options: MirageOptions): Promise<MirageReport> {
   const cassettePath = miragePath(cwd, options.cassette);
+  let replayCassette: MirageCassette | undefined;
   if (options.mode === "replay" && !existsSync(cassettePath)) {
     throw new PilotError(`Кассета не найдена: ${options.cassette}`, {
       hint: "Сначала запишите её: oc-pilot mirage record.",
+      exitCode: 2,
+    });
+  }
+  if (options.mode === "replay" && !(replayCassette = readCassette(cassettePath))) {
+    throw new PilotError(`Некорректная кассета Mirage: ${options.cassette}`, {
+      hint: "Ожидается кассета v1 с корректными fetch-записями и числовыми значениями часов.",
       exitCode: 2,
     });
   }
@@ -147,6 +216,8 @@ export async function runMirage(cwd: string, options: MirageOptions): Promise<Mi
 
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mirage-"));
   const preload = join(dir, "preload.mjs");
+  const effectiveCassettePath = options.mode === "replay" ? join(dir, "cassette.json") : cassettePath;
+  if (replayCassette) writeFileSync(effectiveCassettePath, JSON.stringify(replayCassette), "utf8");
   writeFileSync(preload, PRELOAD, "utf8");
 
   try {
@@ -156,7 +227,7 @@ export async function runMirage(cwd: string, options: MirageOptions): Promise<Mi
       timeoutMs: Math.max(1_000, Math.min(900_000, options.timeoutMs ?? DEFAULT_TIMEOUT_MS)),
       env: {
         MIRAGE_MODE: options.mode,
-        MIRAGE_CASSETTE: cassettePath,
+        MIRAGE_CASSETTE: effectiveCassettePath,
         NODE_OPTIONS: nodeOptions,
       },
     });

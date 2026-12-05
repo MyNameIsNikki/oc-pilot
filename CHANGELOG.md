@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.10
+
+- Validate Mirage v1 cassettes with bounded reads and strict nested-field checks before displaying or replaying them; malformed or oversized cassettes fail closed before the command runs. Clarify Mirage only records/replays intercepted fetch and Date behavior and is not a sandbox.
+- Full test suite: 987 passed, 1 Windows-specific skip; version 0.175.10.
+
 ## 0.175.9
 
 - Correct the Hyper Chamber constructor-escape regression test, which previously asserted the host-process leak, and isolate injected capabilities inside the VM realm with dynamic code generation disabled. Existing simulated time, timers, and telemetry remain covered. VM execution is not OS isolation.

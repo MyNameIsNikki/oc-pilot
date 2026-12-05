@@ -115,7 +115,10 @@ export async function runMirageCommand(argv: string[]): Promise<number> {
     }
     const data = readCassette(miragePath(ctx.cwd, cassette));
     if (!data) {
-      throw new PilotError(`Кассета не найдена: ${cassette}`, { exitCode: 2 });
+      throw new PilotError(`Кассета не найдена или повреждена: ${cassette}`, {
+        hint: "Проверьте файл: ожидается корректная кассета Mirage v1 размером не более 16 МиБ.",
+        exitCode: 2,
+      });
     }
     if (ctx.flags.json) {
       writeOutput(JSON.stringify(data, null, 2), ctx.flags.output);
