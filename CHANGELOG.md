@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.13
+
+- Make the Hemorrhage unrelated-diff regression deterministic by comparing stdout instead of short wall-clock timings; retain separate coverage for time-based measurements. This addresses a CI flake where scheduler jitter produced a statistically significant apparent improvement.
+- Full test suite: 991 passed, 1 platform-specific skip; version 0.175.13.
+
 ## 0.175.12
 
 - Fail closed on malformed, unsupported, duplicate, non-regular or oversized vaccine stores; use a bounded descriptor read and preserve existing bytes rather than silently dropping invalid entries. Keep compatibility with existing non-generated IDs such as `vac_test`.

@@ -105,6 +105,7 @@ test("runHemorrhage reports the same performance for an unrelated diff", async (
     ].join("\n");
     const report = await runHemorrhage(repo.dir, diff, {
       command: "node bench.mjs",
+      metric: "stdout",
       runs: 5,
       warmup: 1,
       thresholdPct: 20,
