@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -48,13 +48,48 @@ test("writeBaseline and loadBaseline round-trip with dedupe", () => {
   }
 });
 
-test("a corrupt baseline file loads as empty", () => {
+test("corrupt baselines fail closed and append never overwrites them", () => {
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-baseline-broken-"));
+  const path = join(dir, ".oc-pilot", "baseline.json");
   try {
     mkdirSync(join(dir, ".oc-pilot"), { recursive: true });
-    writeFileSync(join(dir, ".oc-pilot", "baseline.json"), "{ not json", "utf8");
-    const loaded = loadBaseline(dir);
-    assert.equal(loaded.count, 0);
+    const corrupt = "{ not json";
+    writeFileSync(path, corrupt, "utf8");
+    assert.throws(() => loadBaseline(dir), /Не удалось прочитать baseline/);
+    assert.throws(() => appendToBaseline(dir, [OTHER]), /Не удалось прочитать baseline/);
+    assert.equal(readFileSync(path, "utf8"), corrupt);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("unsupported and malformed baseline entries are rejected before append", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-baseline-invalid-"));
+  const path = join(dir, ".oc-pilot", "baseline.json");
+  try {
+    mkdirSync(join(dir, ".oc-pilot"), { recursive: true });
+    for (const value of [
+      { version: 2, createdAt: new Date().toISOString(), entries: [] },
+      { version: 1, createdAt: new Date().toISOString(), entries: [{ ...OTHER, fingerprint: "broken" }] },
+    ]) {
+      const bytes = JSON.stringify(value);
+      writeFileSync(path, bytes, "utf8");
+      assert.throws(() => appendToBaseline(dir, [CRITICAL]), /Не удалось прочитать baseline/);
+      assert.equal(readFileSync(path, "utf8"), bytes);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("oversized baseline files are rejected before parsing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-baseline-large-"));
+  const path = join(dir, ".oc-pilot", "baseline.json");
+  try {
+    mkdirSync(join(dir, ".oc-pilot"), { recursive: true });
+    writeFileSync(path, "{}", "utf8");
+    truncateSync(path, 16 * 1024 * 1024 + 1);
+    assert.throws(() => loadBaseline(dir), /Не удалось прочитать baseline/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

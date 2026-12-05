@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.15
+
+- Fail closed when a finding baseline is malformed, unsupported, oversized or contains invalid/duplicate entries; use a bounded descriptor read and preserve prior findings instead of treating corrupt data as an empty baseline.
+- Full test suite: 995 passed, 1 Windows-specific skip; version 0.175.15.
+
 ## 0.175.14
 
 - Fail closed when the antibody-signature store is malformed, unsupported, duplicated, non-regular or oversized; use bounded reads and preserve the existing store instead of silently dropping invalid signatures. Preserve legacy IDs such as `ab_test`.
