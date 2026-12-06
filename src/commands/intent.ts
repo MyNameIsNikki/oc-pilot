@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { runShellCommand } from "../core/command.js";
 import { describeDiffSource, loadDiff } from "../core/diff-source.js";
 import { PilotError } from "../core/errors.js";
 import {
@@ -19,12 +20,23 @@ import {
 import { writeOutput } from "../core/io.js";
 import { log } from "../core/log.js";
 import { COMMON_HELP, parseCommandArgs, resolveContext, withCommon, type OptionSpec } from "../core/options.js";
-import { asBoolean, asString } from "../core/parse.js";
-import { detectProjectType } from "../core/project.js";
+import { asBoolean, asString, parseSeconds } from "../core/parse.js";
 import { executeRecipeDetailed } from "../core/run.js";
-import { RECEIPT_VERSION, buildReceipt, gitSnapshot, renderReceipt, saveReceipt } from "../core/receipt.js";
+import { RECEIPT_VERSION, buildReceipt, gitSnapshot, receiptEvidence, renderReceipt, saveReceipt } from "../core/receipt.js";
 import type { PreflightCheckId, PreflightReport } from "../core/preflight.js";
+import { collectPreflight } from "../core/preflight-run.js";
+import { detectProjectType, detectTestCommand } from "../core/project.js";
 import { VERSION } from "../version.js";
+
+function parseGate(raw: string | undefined): "low" | "medium" | "high" {
+  if (raw === undefined || raw.trim() === "") return "high";
+  const value = raw.trim().toLowerCase();
+  if (value === "low" || value === "medium" || value === "high") return value;
+  throw new PilotError(`Некорректный порог --fail-on-issue: ${raw}`, {
+    hint: "Допустимые значения: low, medium, high.",
+    exitCode: 2,
+  });
+}
 
 const OPTIONS: OptionSpec = withCommon({
   criteria: { type: "string" },
@@ -41,19 +53,35 @@ const OPTIONS: OptionSpec = withCommon({
   "include-untracked": { type: "boolean" },
   replace: { type: "boolean" },
   "receipt-out": { type: "string" },
+  command: { type: "string" },
+  "fail-on-issue": { type: "string" },
+  "no-secret-scan": { type: "boolean" },
+  "no-sast": { type: "boolean" },
+  "no-authz": { type: "boolean" },
+  "no-deps": { type: "boolean" },
+  "no-tests": { type: "boolean" },
+  "no-slop": { type: "boolean" },
+  "no-honeypot": { type: "boolean" },
+  "no-injection": { type: "boolean" },
+  "include-tests": { type: "boolean" },
+  "max-delta": { type: "string" },
+  since: { type: "string" },
 });
 
 const HELP = `Использование:
   oc-pilot intent set --criteria criteria.md [--replace]
   oc-pilot intent drift [--json]
   oc-pilot intent check --criteria criteria.md [--receipt-out <file>] [опции diff]
+  oc-pilot intent verify [--command <cmd>] [--receipt-out <file>] [опции diff]
   oc-pilot intent sphinx --request "текст задачи"
 
 set сохраняет критерии и git baseline в .oc-pilot/intent.json; перезапись
 требует явного --replace. drift сравнивает HEAD и diff с baseline и только
 помечает критерии для повторной проверки; он не утверждает, что критерии met.
 check проверяет критерии приёмки против diff: met, partial, unmet,
-unverifiable. sphinx допрашивает требования до кода и печатает вопросы,
+unverifiable. verify использует сохранённый Intent, запускает тесты,
+офлайн-preflight и модельную оценку, затем записывает один receipt.
+sphinx допрашивает требования до кода и печатает вопросы,
 допущения и тестируемые критерии.
 check и sphinx используют модель; set и drift работают локально.
 
@@ -65,7 +93,10 @@ check и sphinx используют модель; set и drift работают
       --request-file <file>  файл с задачей (sphinx)
       --context <text>       дополнительный контекст
       --strict               check падает и на partial/unverifiable
-      --receipt-out <file>   сохранить модельную оценку связанных Intent criteria в отдельную квитанцию
+      --receipt-out <file>   путь связанного receipt (по умолчанию .git/oc-pilot/receipt.json)
+      --command <cmd>        test-команда для verify (иначе config/автоопределение)
+      --fail-on-issue <lvl> порог low/medium/high для SAST, authz и зависимостей
+      --no-<check>           явно отключить отдельную проверку preflight
       --diff <file|->        готовый unified diff
       --stdin                читать diff из stdin
       --staged               только staged-изменения
@@ -132,9 +163,9 @@ export async function runIntent(argv: string[]): Promise<number> {
   }
 
   const subcommand = positionals[0] ?? "check";
-  if (!["check", "sphinx", "set", "drift"].includes(subcommand)) {
+  if (!["check", "sphinx", "set", "drift", "verify"].includes(subcommand)) {
     throw new PilotError("Неизвестная подкоманда intent", {
-      hint: "Доступно: set, drift, check, sphinx.",
+      hint: "Доступно: set, drift, check, verify, sphinx.",
       exitCode: 2,
     });
   }
@@ -171,6 +202,117 @@ export async function runIntent(argv: string[]): Promise<number> {
       "",
     ].join("\n"));
     return report.status === "unavailable" ? 2 : report.status === "changed" ? 1 : 0;
+  }
+
+  if (subcommand === "verify") {
+    const persistedIntent = readPersistedIntent(ctx.cwd);
+    const criteria = persistedIntent.criteria.map((item) => item.text);
+    const data = await loadDiff(values, ctx, [], { optionalGit: true });
+    if (!data.diff.trim()) {
+      throw new PilotError("Intent verify требует непустой diff", {
+        hint: "Передайте изменённый diff или выберите --staged/--base.",
+        exitCode: 2,
+      });
+    }
+    const command = asString(values, "command") ?? ctx.config.testCommand ?? detectTestCommand(ctx.cwd)?.command;
+    if (!command) {
+      throw new PilotError("Не удалось определить test-команду", {
+        hint: "Передайте --command или задайте testCommand в .oc-pilot.json.",
+        exitCode: 2,
+      });
+    }
+    const tests = await runShellCommand(command, ctx.cwd, {
+      timeoutMs: parseSeconds(asString(values, "timeout") ?? String(ctx.config.timeoutSeconds), "timeout") * 1000,
+      verbose: ctx.flags.verbose,
+      maxBufferChars: Math.max(200_000, ctx.config.maxOutputChars * 5),
+    });
+    const gate = parseGate(asString(values, "fail-on-issue"));
+    const disabledChecks: PreflightCheckId[] = [];
+    for (const [flag, check] of [
+      ["no-secret-scan", "secrets"], ["no-sast", "sast"], ["no-authz", "authz"],
+      ["no-deps", "deps"], ["no-tests", "tests"], ["no-slop", "slop"],
+      ["no-honeypot", "honeypot"], ["no-injection", "injection"],
+    ] as const) if (asBoolean(values, flag)) disabledChecks.push(check);
+    const preflight = collectPreflight(ctx.cwd, data, {
+      disabled: disabledChecks,
+      depsGate: gate,
+      sastGate: gate,
+      authzGate: gate === "low" ? "medium" : gate,
+      maxSlopDelta: asString(values, "max-delta") === undefined ? undefined : (() => {
+        const value = Number(asString(values, "max-delta"));
+        if (!Number.isFinite(value) || value < 0) {
+          throw new PilotError("Некорректное значение --max-delta", {
+            hint: "Ожидается неотрицательное число.",
+            exitCode: 2,
+          });
+        }
+        return value;
+      })(),
+      since: asString(values, "since"),
+      includeTests: asBoolean(values, "include-tests"),
+    });
+    const source = describeDiffSource(data.source);
+    const modelResult = await executeRecipeDetailed({
+      recipe: "custom",
+      projectType: detectProjectType(ctx.cwd, data.changedFiles),
+      additionalContext: buildIntentPrompt(criteria, data.diff),
+      diff: "",
+      secretFindings: [],
+      changedFiles: [],
+      failOnSecrets: false,
+      noSecretScan: true,
+      meta: { source },
+    }, ctx);
+    const parsed = parseIntentResults(modelResult.analysis ?? "", criteria);
+    if (!parsed) throw new PilotError("Модель не вернула проверяемую Intent-оценку", { exitCode: 2 });
+    const report = evaluateIntent(criteria, parsed, source);
+    const snapshot = gitSnapshot(ctx.cwd);
+    const receipt = buildReceipt({
+      version: RECEIPT_VERSION,
+      tool: "oc-pilot",
+      toolVersion: VERSION,
+      createdAt: new Date().toISOString(),
+      ...snapshot,
+      diff: data.stats,
+      files: data.changedFiles,
+      tests: {
+        command,
+        exitCode: tests.exitCode,
+        timedOut: tests.timedOut,
+        durationMs: tests.durationMs,
+        passed: tests.exitCode === 0 && !tests.timedOut,
+        outputTail: tests.output.slice(-2_000),
+      },
+      preflight,
+      intentAssessment: {
+        baselineCommit: persistedIntent.baselineCommit,
+        baselineDiffHash: persistedIntent.baselineDiffHash,
+        diffHash: createHash("sha256").update(data.diff, "utf8").digest("hex"),
+        diffSource: source,
+        criteria: persistedIntent.criteria.map((criterion, index) => ({ ...criterion, ...report.results[index]! })),
+      },
+    });
+    const savedPath = saveReceipt(ctx.cwd, receipt, asString(values, "receipt-out"));
+    const evidence = receiptEvidence(receipt);
+    const passed = tests.exitCode === 0 && !tests.timedOut && preflight.status === "pass" && report.status === "met";
+    const payload = {
+      status: passed ? evidence.status === "complete" ? "pass" : "incomplete" : "fail",
+      tests: { passed: tests.exitCode === 0 && !tests.timedOut, exitCode: tests.exitCode, timedOut: tests.timedOut, durationMs: tests.durationMs },
+      preflight,
+      intent: report,
+      receipt: savedPath,
+      receiptEvidence: evidence,
+    };
+    const text = ctx.flags.json ? `${JSON.stringify(payload, null, 2)}\n` : [
+      `Intent verify: ${payload.status}`,
+      `Tests: ${payload.tests.passed ? "pass" : "fail"} (exit ${String(tests.exitCode)})`,
+      `Preflight: ${preflight.status}`,
+      `Intent: ${report.status}`,
+      `Receipt: ${savedPath}`,
+      report.content,
+    ].join("\n");
+    writeOutput(text, ctx.flags.output);
+    return passed && evidence.status === "complete" ? 0 : 1;
   }
 
   if (subcommand === "sphinx") {

@@ -8,6 +8,7 @@ import { runCli } from "./test-support/cli.js";
 import { VERSION } from "./version.js";
 import { saveIntent } from "./core/intent.js";
 import { receiptPath, receiptEvidence } from "./core/receipt.js";
+import { deployHoneypot, removeHoneypot } from "./core/honeypot.js";
 import { createHash } from "node:crypto";
 
 const AWS_KEY = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
@@ -1810,6 +1811,92 @@ test("intent check can save model assessment linked to persisted criteria", () =
     assert.ok(receipt.preflight.checks.every((check) => check.status === "skip" && /не запускалось/.test(check.summary)));
     assert.equal(receiptEvidence(receipt as never).status, "incomplete");
     assert.equal(receiptPath(dir) ? existsSync(receiptPath(dir)!) : false, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("intent verify records tests, preflight, and model verdict in one receipt", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-cli-intent-verify-"));
+  try {
+    spawnSync("git", ["init", "-q"], { cwd: dir });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "intent-verify-fixture", scripts: { test: "node -e \"process.exit(0)\"" } }), "utf8");
+    writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
+    spawnSync("git", ["add", "-A"], { cwd: dir });
+    spawnSync("git", ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "init"], { cwd: dir });
+    const criterionText = "value remains available";
+    saveIntent(dir, `- ${criterionText}`);
+    writeFileSync(join(dir, "app.ts"), "export const value = 2;\n", "utf8");
+    const env = installFakeOpenCode(dir);
+    const invocation = { criteria: [{ text: criterionText, status: "met", evidence: "app.ts exports value" }] };
+    const out = join(dir, "intent-receipt.json");
+    const reportOut = join(dir, "intent-report.json");
+    const result = runCli([
+      "check", "intent", "verify", "--cwd", dir, "--receipt-out", out, "--output", reportOut, "--no-honeypot", "--json",
+    ], dir, { ...env, FAKE_INTENT_JSON: JSON.stringify(invocation) });
+    assert.equal(result.status, 1, result.stderr);
+    const payload = JSON.parse(readFileSync(reportOut, "utf8")) as {
+      status: string;
+      tests: { passed: boolean };
+      preflight: { status: string };
+      intent: { status: string };
+      receiptEvidence: { status: string };
+    };
+    assert.equal(payload.status, "incomplete");
+    assert.equal(payload.tests.passed, true);
+    assert.equal(payload.preflight.status, "pass");
+    assert.equal(payload.intent.status, "met");
+    assert.equal(payload.receiptEvidence.status, "incomplete");
+    const receipt = JSON.parse(readFileSync(out, "utf8")) as {
+      tests: { passed: boolean };
+      preflight: { checks: Array<{ status: string }> };
+      intentAssessment?: { criteria: Array<{ status: string }> };
+    };
+    assert.equal(receipt.tests.passed, true);
+    assert.ok(receipt.preflight.checks.some((check) => check.status === "skip"));
+    assert.equal(receipt.intentAssessment?.criteria[0]?.status, "met");
+    assert.equal(receiptEvidence(receipt as never).status, "incomplete");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("intent verify passes only with complete test, preflight, and Intent evidence", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-cli-intent-verify-complete-"));
+  try {
+    spawnSync("git", ["init", "-q"], { cwd: dir });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "intent-verify-fixture", scripts: { test: "node -e \\\"process.exit(0)\\\"" } }), "utf8");
+    writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
+    spawnSync("git", ["add", "-A"], { cwd: dir });
+    spawnSync("git", ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "init"], { cwd: dir });
+    deployHoneypot(dir);
+    const criterionText = "value remains available";
+    saveIntent(dir, `- ${criterionText}`);
+    writeFileSync(join(dir, "app.ts"), "export const value = 2;\n", "utf8");
+    const env = installFakeOpenCode(dir);
+    const invocation = { criteria: [{ text: criterionText, status: "met", evidence: "app.ts exports value" }] };
+    const out = join(dir, "intent-receipt.json");
+    const reportOut = join(dir, "intent-report.json");
+    const result = runCli([
+      "check", "intent", "verify", "--cwd", dir, "--receipt-out", out, "--output", reportOut, "--json",
+    ], dir, { ...env, FAKE_INTENT_JSON: JSON.stringify(invocation) });
+    assert.equal(result.status, 0, result.stderr);
+    const payload = JSON.parse(readFileSync(reportOut, "utf8")) as {
+      status: string;
+      receiptEvidence: { status: string };
+    };
+    assert.equal(payload.status, "pass");
+    assert.equal(payload.receiptEvidence.status, "complete");
+    const receipt = JSON.parse(readFileSync(out, "utf8")) as {
+      tests: { passed: boolean };
+      preflight: { checks: Array<{ status: string }> };
+      intentAssessment?: { criteria: Array<{ status: string }> };
+    };
+    assert.equal(receipt.tests.passed, true);
+    assert.ok(receipt.preflight.checks.every((check) => check.status !== "skip"));
+    assert.equal(receipt.intentAssessment?.criteria[0]?.status, "met");
+    assert.equal(receiptEvidence(receipt as never).status, "complete");
+    removeHoneypot(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.176.0
+
+- Add `intent verify` to combine saved acceptance criteria, an actual test run, offline preflight, and a model-backed Intent assessment in one evidence receipt; return success only when all gates pass and evidence is complete.
+- Full test suite: 1000 passed, 1 platform-specific skip; version 0.176.0.
+
 ## 0.175.19
 
 - Report missing changed paths as unresolved ecosystem scan advisories so the low-severity gate cannot silently pass; distinguish deleted files from unresolved paths.

@@ -6,7 +6,7 @@ export interface CommandGroup {
 
 export const COMMAND_GROUPS: Readonly<Record<string, CommandGroup>> = {
   check: { description: "Проверки изменений и готовности проекта", commands: {
-    preflight: "preflight", review: "review", ready: "ready", receipt: "receipt", slop: "slop",
+    preflight: "preflight", review: "review", ready: "ready", receipt: "receipt", intent: "intent", slop: "slop",
   } },
   fix: { description: "Исправления и восстановление", direct: "fix", commands: {
     patch: "fix", restore: "restore",

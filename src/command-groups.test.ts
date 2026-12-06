@@ -21,6 +21,7 @@ test("command groups advertise the seven namespaces and resolve registered handl
 test("grouped command help matches legacy help, including fix and MCP flags", () => {
   for (const [group, subcommand, legacy] of [
     ["check", "preflight", "preflight"],
+    ["check", "intent", "intent"],
     ["fix", "patch", "fix"],
     ["security", "scan", "scan"],
     ["test", "guard", "test-guard"],
