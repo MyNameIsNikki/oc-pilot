@@ -1865,7 +1865,7 @@ test("intent verify passes only with complete test, preflight, and Intent eviden
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-cli-intent-verify-complete-"));
   try {
     spawnSync("git", ["init", "-q"], { cwd: dir });
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "intent-verify-fixture", scripts: { test: "node -e \\\"process.exit(0)\\\"" } }), "utf8");
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "intent-verify-fixture", scripts: { test: "node --version" } }), "utf8");
     writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
     spawnSync("git", ["add", "-A"], { cwd: dir });
     spawnSync("git", ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "init"], { cwd: dir });

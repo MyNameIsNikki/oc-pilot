@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.176.1
+
+- Fix the complete-path `intent verify` integration fixture to use a portable test command, allowing CI and release validation to exercise the passing evidence path.
+- Full test suite: pending.
+
 ## 0.176.0
 
 - Add `intent verify` to combine saved acceptance criteria, an actual test run, offline preflight, and a model-backed Intent assessment in one evidence receipt; return success only when all gates pass and evidence is complete.
