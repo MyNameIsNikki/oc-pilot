@@ -1,9 +1,14 @@
 # Changelog
 
+## 0.176.2
+
+- Bind `intent verify` receipts to a stable worktree fingerprint captured before reading verification inputs; abort before saving a receipt if tests or concurrent processes alter files, or a reliable fingerprint cannot be collected.
+- Full test suite: 1002 passed, 1 platform-specific skip; version 0.176.2.
+
 ## 0.176.1
 
 - Fix the complete-path `intent verify` integration fixture to use a portable test command, allowing CI and release validation to exercise the passing evidence path.
-- Full test suite: pending.
+- Full test suite: 1000 passed, 1 platform-specific skip; version 0.176.1.
 
 ## 0.176.0
 

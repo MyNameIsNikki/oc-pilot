@@ -1830,7 +1830,7 @@ test("intent verify records tests, preflight, and model verdict in one receipt",
     const env = installFakeOpenCode(dir);
     const invocation = { criteria: [{ text: criterionText, status: "met", evidence: "app.ts exports value" }] };
     const out = join(dir, "intent-receipt.json");
-    const reportOut = join(dir, "intent-report.json");
+    const reportOut = join(dir, ".git", "intent-report.json");
     const result = runCli([
       "check", "intent", "verify", "--cwd", dir, "--receipt-out", out, "--output", reportOut, "--no-honeypot", "--json",
     ], dir, { ...env, FAKE_INTENT_JSON: JSON.stringify(invocation) });
@@ -1876,7 +1876,7 @@ test("intent verify passes only with complete test, preflight, and Intent eviden
     const env = installFakeOpenCode(dir);
     const invocation = { criteria: [{ text: criterionText, status: "met", evidence: "app.ts exports value" }] };
     const out = join(dir, "intent-receipt.json");
-    const reportOut = join(dir, "intent-report.json");
+    const reportOut = join(dir, ".git", "intent-report.json");
     const result = runCli([
       "check", "intent", "verify", "--cwd", dir, "--receipt-out", out, "--output", reportOut, "--json",
     ], dir, { ...env, FAKE_INTENT_JSON: JSON.stringify(invocation) });
@@ -1897,6 +1897,57 @@ test("intent verify passes only with complete test, preflight, and Intent eviden
     assert.equal(receipt.intentAssessment?.criteria[0]?.status, "met");
     assert.equal(receiptEvidence(receipt as never).status, "complete");
     removeHoneypot(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("intent verify rejects a test command that mutates the worktree", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-cli-intent-verify-mutating-test-"));
+  try {
+    spawnSync("git", ["init", "-q"], { cwd: dir });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "intent-verify-fixture", scripts: { test: "node --version" } }), "utf8");
+    writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
+    spawnSync("git", ["add", "-A"], { cwd: dir });
+    spawnSync("git", ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "init"], { cwd: dir });
+    deployHoneypot(dir);
+    const criterionText = "value remains available";
+    saveIntent(dir, `- ${criterionText}`);
+    writeFileSync(join(dir, "app.ts"), "export const value = 2;\n", "utf8");
+    const env = installFakeOpenCode(dir);
+    const invocation = { criteria: [{ text: criterionText, status: "met", evidence: "app.ts exports value" }] };
+    const out = join(dir, "intent-receipt.json");
+    const result = runCli([
+      "intent", "verify", "--cwd", dir, "--command", "node -e \"require('node:fs').writeFileSync('app.ts', 'tampered')\"",
+      "--receipt-out", out, "--json",
+    ], dir, { ...env, FAKE_INTENT_JSON: JSON.stringify(invocation) });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /Рабочая копия изменилась/);
+    assert.equal(existsSync(out), false);
+    removeHoneypot(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("intent verify rejects a worktree that cannot be fingerprinted before running tests", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-cli-intent-verify-unfingerprintable-"));
+  try {
+    spawnSync("git", ["init", "-q"], { cwd: dir });
+    writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
+    spawnSync("git", ["add", "-A"], { cwd: dir });
+    spawnSync("git", ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "init"], { cwd: dir });
+    saveIntent(dir, "- value remains available");
+    writeFileSync(join(dir, "app.ts"), "export const value = 2;\n", "utf8");
+    for (let index = 0; index < 201; index += 1) writeFileSync(join(dir, `extra-${index}.txt`), "x", "utf8");
+    const result = runCli([
+      "intent", "verify", "--cwd", dir,
+      "--command", "node -e \"require('node:fs').writeFileSync('test-command-ran', 'ran')\"",
+      "--json",
+    ], dir);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /fingerprint рабочей копии/);
+    assert.equal(existsSync(join(dir, "test-command-ran")), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

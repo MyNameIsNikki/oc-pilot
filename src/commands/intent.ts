@@ -205,6 +205,13 @@ export async function runIntent(argv: string[]): Promise<number> {
   }
 
   if (subcommand === "verify") {
+    const verificationStart = gitSnapshot(ctx.cwd);
+    if (!verificationStart.worktreeHash) {
+      throw new PilotError("Intent verify не может зафиксировать fingerprint рабочей копии", {
+        hint: "Уменьшите число/размер untracked-файлов или запустите проверку в обычном git worktree.",
+        exitCode: 2,
+      });
+    }
     const persistedIntent = readPersistedIntent(ctx.cwd);
     const criteria = persistedIntent.criteria.map((item) => item.text);
     const data = await loadDiff(values, ctx, [], { optionalGit: true });
@@ -267,6 +274,12 @@ export async function runIntent(argv: string[]): Promise<number> {
     if (!parsed) throw new PilotError("Модель не вернула проверяемую Intent-оценку", { exitCode: 2 });
     const report = evaluateIntent(criteria, parsed, source);
     const snapshot = gitSnapshot(ctx.cwd);
+    if (!snapshot.worktreeHash || snapshot.worktreeHash !== verificationStart.worktreeHash) {
+      throw new PilotError("Рабочая копия изменилась во время Intent verify", {
+        hint: "Запустите проверку повторно после завершения тестов и других процессов, меняющих файлы.",
+        exitCode: 2,
+      });
+    }
     const receipt = buildReceipt({
       version: RECEIPT_VERSION,
       tool: "oc-pilot",
