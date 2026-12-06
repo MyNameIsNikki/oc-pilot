@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.176.3
+
+- Save evidence receipts atomically through an exclusive temporary file and reject symlink destinations, preserving existing receipts if replacement fails.
+- Full test suite: 1002 passed, 2 platform-specific skips; version 0.176.3.
+
 ## 0.176.2
 
 - Bind `intent verify` receipts to a stable worktree fingerprint captured before reading verification inputs; abort before saving a receipt if tests or concurrent processes alter files, or a reliable fingerprint cannot be collected.

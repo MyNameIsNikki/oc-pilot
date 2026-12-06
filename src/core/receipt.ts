@@ -3,10 +3,11 @@ import {
   createPrivateKey,
   createPublicKey,
   generateKeyPairSync,
+  randomUUID,
   sign,
   verify,
 } from "node:crypto";
-import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import type { DiffStats } from "../types.js";
 import { PilotError } from "./errors.js";
@@ -282,7 +283,19 @@ export function saveReceipt(cwd: string, receipt: Receipt, outputPath?: string):
   }
   const resolved = isAbsolute(target) ? target : join(cwd, target);
   mkdirSync(dirname(resolved), { recursive: true });
-  writeFileSync(resolved, `${JSON.stringify(receipt, null, 2)}\n`, "utf8");
+  const temporary = `${resolved}.${randomUUID()}.tmp`;
+  try {
+    const existing = lstatSync(resolved, { throwIfNoEntry: false });
+    if (existing?.isSymbolicLink()) throw new Error("Receipt destination must not be a symbolic link");
+    writeFileSync(temporary, `${JSON.stringify(receipt, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    renameSync(temporary, resolved);
+  } catch (error) {
+    try { unlinkSync(temporary); } catch { /* best effort cleanup */ }
+    throw new PilotError("Не удалось атомарно сохранить квитанцию", {
+      hint: error instanceof Error ? error.message : "Проверьте путь и права на запись.",
+      exitCode: 2,
+    });
+  }
   return resolved;
 }
 

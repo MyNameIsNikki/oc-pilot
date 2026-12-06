@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -340,6 +340,33 @@ test("saveReceipt outside a repository requires an explicit path", () => {
     assert.throws(() => saveReceipt(dir, receipt), /--out/);
     const saved = saveReceipt(dir, receipt, join(dir, "receipt.json"));
     assert.equal(readReceipt(saved).hash, receipt.hash);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("saveReceipt atomically replaces regular files and refuses symlink destinations", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-receipt-save-"));
+  const target = join(dir, "receipt.json");
+  const linked = join(dir, "linked.json");
+  const outside = join(dir, "outside.json");
+  try {
+    const first = buildReceipt(body(null));
+    const second = buildReceipt({ ...body(null), createdAt: "2026-01-02T03:04:05.000Z" });
+    writeFileSync(target, JSON.stringify(first), "utf8");
+    assert.equal(saveReceipt(dir, second, target), target);
+    assert.equal(readReceipt(target).hash, second.hash);
+
+    writeFileSync(outside, "outside stays unchanged", "utf8");
+    try {
+      symlinkSync(outside, linked, "file");
+    } catch {
+      t.skip("symlink creation is unavailable");
+      return;
+    }
+    assert.throws(() => saveReceipt(dir, second, linked), /символической ссылкой/);
+    assert.equal(readFileSync(outside, "utf8"), "outside stays unchanged");
+    assert.equal(readlinkSync(linked), outside);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
