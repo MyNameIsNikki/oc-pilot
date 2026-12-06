@@ -7,6 +7,7 @@ import {
   ecosystemIssueFailsGate,
   hasExport,
   namedImports,
+  describeEcosystemIssues,
   verifyEcosystem,
 } from "./ecosystem-verify.js";
 
@@ -175,11 +176,40 @@ test("verifyEcosystem reports when changed files are skipped by scan limits", as
     const capped = await verifyEcosystem(dir, "", Array.from({ length: 201 }, (_, index) => `src/capped-${index}.ts`));
     assert.equal(capped.status, "warn");
     assert.ok(capped.issues.some((issue) => issue.detail.includes("1 changed files were not checked")));
+    assert.equal(ecosystemIssueFailsGate(capped.issues, "low"), true);
 
     const oversized = await verifyEcosystem(dir, "", files.slice(0, 2));
     assert.equal(oversized.status, "fail");
-    assert.ok(oversized.issues.some((issue) => issue.file === "src/oversized.ts"));
+    const unresolved = oversized.issues.find((issue) => issue.file === "src/oversized.ts");
+    assert.ok(unresolved);
+    assert.match(describeEcosystemIssues([unresolved]), /src\/oversized\.ts/);
+    assert.equal(ecosystemIssueFailsGate([unresolved], "low"), true);
     assert.equal(oversized.packages[0]?.name, "ghost-package");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("verifyEcosystem reports missing changed files but ignores deleted files", async () => {
+  const dir = makeProject({ "package.json": JSON.stringify({ name: "demo", dependencies: {} }) });
+  try {
+    const missing = await verifyEcosystem(dir, "", ["src/not-present.ts"]);
+    const unresolved = missing.issues.find((issue) => issue.file === "src/not-present.ts");
+    assert.ok(unresolved);
+    assert.equal(unresolved.kind, "unresolved-entry");
+    assert.equal(unresolved.severity, "low");
+    assert.equal(ecosystemIssueFailsGate(missing.issues, "low"), true);
+
+    const deletedDiff = [
+      "diff --git a/src/removed.ts b/src/removed.ts",
+      "deleted file mode 100644",
+      "--- a/src/removed.ts",
+      "+++ /dev/null",
+      "@@ -1 +0,0 @@",
+      "-export const removed = true;",
+    ].join("\n");
+    const deleted = await verifyEcosystem(dir, deletedDiff, ["src/removed.ts"]);
+    assert.equal(deleted.issues.length, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

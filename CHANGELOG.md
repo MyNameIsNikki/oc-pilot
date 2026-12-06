@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.19
+
+- Report missing changed paths as unresolved ecosystem scan advisories so the low-severity gate cannot silently pass; distinguish deleted files from unresolved paths.
+- Full test suite: 998 passed, 1 platform-specific skip; version 0.175.19.
+
 ## 0.175.18
 
 - Report advisories when ecosystem import scans skip changed files due to scan limits or unreadable and oversized content.

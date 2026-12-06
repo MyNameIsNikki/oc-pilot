@@ -10,6 +10,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { analyzeDependencyChanges } from "./deps.js";
 import { packageNameOf } from "./deps-health.js";
+import { splitDiffBlocks } from "./diff.js";
 
 export type EcosystemIssueKind =
   | "missing-export"
@@ -288,8 +289,24 @@ export async function verifyEcosystem(
   const declared = declaredPackages(cwd);
   const uses = new Map<string, ImportUse[]>();
   const issues: EcosystemIssue[] = [];
+  const deletedFiles = new Set(
+    splitDiffBlocks(diff)
+      .filter((block) => /^\+\+\+ \/dev\/null$/m.test(block.text))
+      .map((block) => block.path),
+  );
   for (const file of changedFiles.slice(0, MAX_FILES)) {
-    if (!existsSync(join(cwd, file))) continue;
+    if (!existsSync(join(cwd, file))) {
+      if (!deletedFiles.has(file)) {
+        addIssue(issues, {
+          package: "(changed files)",
+          kind: "unresolved-entry",
+          severity: "low",
+          detail: `ecosystem import scan skipped changed file missing from disk: ${file}`,
+          file,
+        });
+      }
+      continue;
+    }
     const text = readText(join(cwd, file), MAX_FILE_BYTES);
     if (!text) {
       addIssue(issues, {
