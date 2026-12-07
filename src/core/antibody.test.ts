@@ -91,7 +91,7 @@ test("antibody store atomically replaces regular files and refuses symlink desti
       t.skip("symlink creation is unavailable");
       return;
     }
-    assert.throws(() => learnAntibodies(dir), /cannot be saved atomically/);
+    assert.throws(() => learnAntibodies(dir), /cannot be read safely/);
     assert.equal(readFileSync(outside, "utf8"), "outside stays unchanged");
     assert.equal(readlinkSync(path), outside);
   } finally {

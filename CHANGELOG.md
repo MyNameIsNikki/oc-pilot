@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.176.5
+
+- Correct the antibody symlink test to assert the store's safe-read rejection, which occurs before any write attempt.
+- Full test suite: 1002 passed, 3 platform-specific skips; version 0.176.5.
+
 ## 0.176.4
 
 - Fix receipt symlink test to assert the structured error hint so CI and release validation pass.
