@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -849,6 +849,36 @@ test("loadFlightBundle reads an exported bundle", () => {
     assert.equal(loaded.digest, bundle.digest);
     assert.equal(loaded.events.length, bundle.events.length);
     assert.equal(loaded.checkpoints.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("loadFlightBundle rejects unsupported, malformed and oversized bundles", () => {
+  const dir = makeRepo();
+  const path = join(dir, "invalid-bundle.json");
+  try {
+    const session = startFlight(dir, "bundle-validation");
+    createCheckpoint(dir, "bundle-cp");
+    endFlight(dir);
+    const bundle = exportFlight(dir, session.meta.id);
+
+    writeFileSync(path, JSON.stringify({ ...bundle, format: "oc-pilot-flight-export/v2" }), "utf8");
+    assert.throws(() => loadFlightBundle(path), /Flight bundle повреждён/);
+
+    writeFileSync(path, JSON.stringify({ ...bundle, events: [{ ...bundle.events[0], payload: null }] }), "utf8");
+    assert.throws(() => loadFlightBundle(path), /Flight bundle повреждён/);
+
+    writeFileSync(path, JSON.stringify({ ...bundle, checkpoints: [{ ...bundle.checkpoints[0], commit: "bad" }] }), "utf8");
+    assert.throws(() => loadFlightBundle(path), /Flight bundle повреждён/);
+
+    writeFileSync(path, JSON.stringify({ ...bundle, signature: { type: "unknown", value: "bad" } }), "utf8");
+    assert.equal(verifyFlightBundle(path).signature, "invalid");
+    assert.equal(verifyFlightBundle(path).valid, false);
+
+    writeFileSync(path, "{}", "utf8");
+    truncateSync(path, 64 * 1024 * 1024 + 1);
+    assert.throws(() => loadFlightBundle(path), /byte limit/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

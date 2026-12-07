@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.176.7
+
+- Validate imported Flight bundles against the supported v1 schema and bound file reads before parsing.
+- Full test suite: 1003 passed, 5 platform-specific skips; version 0.176.7.
+
 ## 0.176.6
 
 - Save Vaccine and Warden policy state atomically, with exclusive temporary files and symlink-destination rejection.

@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { PilotError } from "../errors.js";
 import { runGit } from "../git.js";
 import { verifyFlightEvents } from "./events.js";
@@ -40,6 +40,65 @@ const SECRET_PATTERNS: RegExp[] = [
   /AKIA[0-9A-Z]{16}/g,
   /((?:api[_-]?key|token|secret|password)\s*[:=]\s*["']?)[^"'\s]{8,}/gi,
 ];
+
+const FLIGHT_BUNDLE_FORMAT = "oc-pilot-flight-export/v1";
+const MAX_FLIGHT_BUNDLE_BYTES = 64 * 1024 * 1024;
+const MAX_FLIGHT_EVENTS = 100_000;
+const MAX_FLIGHT_CHECKPOINTS = 10_000;
+const FLIGHT_EVENT_KINDS = new Set([
+  "session.start", "command.start", "command.end", "file.checkpoint",
+  "gate.result", "approval", "note", "session.end",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isGitObjectId(value: unknown): value is string {
+  return typeof value === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value);
+}
+
+function isFlightEvent(value: unknown): value is FlightEvent {
+  if (!isRecord(value)) return false;
+  return Number.isSafeInteger(value.seq) && (value.seq as number) > 0 &&
+    isTimestamp(value.ts) && typeof value.kind === "string" && FLIGHT_EVENT_KINDS.has(value.kind) &&
+    typeof value.prev === "string" && (value.prev === "genesis" || /^sha256:[0-9a-f]{64}$/.test(value.prev)) &&
+    typeof value.hash === "string" && /^sha256:[0-9a-f]{64}$/.test(value.hash) && isRecord(value.payload);
+}
+
+function isFlightMeta(value: unknown): value is FlightMeta {
+  if (!isRecord(value)) return false;
+  return typeof value.id === "string" && /^[A-Za-z0-9._-]{1,80}$/.test(value.id) &&
+    typeof value.name === "string" && value.name.length <= 2000 &&
+    isTimestamp(value.startedAt) && typeof value.cwd === "string" && value.cwd.length <= 4000 &&
+    (value.baseCommit === null || isGitObjectId(value.baseCommit)) &&
+    (value.branch === null || typeof value.branch === "string" && value.branch.length <= 2000);
+}
+
+function isFlightCheckpoint(value: unknown): value is FlightCheckpoint & { patch: string } {
+  if (!isRecord(value)) return false;
+  return typeof value.label === "string" && value.label.length <= 2000 &&
+    isGitObjectId(value.tree) && isGitObjectId(value.commit) && isTimestamp(value.createdAt) &&
+    typeof value.patch === "string";
+}
+
+function isFlightBundle(value: unknown): value is FlightExportResult {
+  if (!isRecord(value) || value.format !== FLIGHT_BUNDLE_FORMAT || !isTimestamp(value.exportedAt) ||
+    !isFlightMeta(value.meta) || !Array.isArray(value.events) || value.events.length > MAX_FLIGHT_EVENTS ||
+    !value.events.every(isFlightEvent) || !Array.isArray(value.checkpoints) ||
+    value.checkpoints.length > MAX_FLIGHT_CHECKPOINTS || !value.checkpoints.every(isFlightCheckpoint) ||
+    !/^sha256:[0-9a-f]{64}$/.test(String(value.digest))) return false;
+  const verification = value.verification;
+  if (!isRecord(verification) || typeof verification.valid !== "boolean" ||
+    !Number.isSafeInteger(verification.events) || !Array.isArray(verification.errors) ||
+    !verification.errors.every((error) => typeof error === "string")) return false;
+  if (verification.events !== value.events.length) return false;
+  return true;
+}
 
 function redactText(text: string): string {
   let output = text;
@@ -107,34 +166,43 @@ export function exportFlight(cwd: string, id?: string, keyPath?: string): Flight
 
 export function loadFlightBundle(file: string): FlightExportResult {
   let parsed: unknown;
+  let fd: number | undefined;
   try {
-    parsed = JSON.parse(readFileSync(file, "utf8"));
+    fd = openSync(file, "r");
+    const info = fstatSync(fd);
+    if (!info.isFile()) throw new Error("bundle is not a regular file");
+    if (info.size > MAX_FLIGHT_BUNDLE_BYTES) {
+      throw new Error(`bundle exceeds ${MAX_FLIGHT_BUNDLE_BYTES} byte limit`);
+    }
+    // Read at most the original size plus one byte. The extra byte detects
+    // growth after fstat without allocating the 64 MiB ceiling for tiny files.
+    const bytes = Buffer.allocUnsafe(Math.min(info.size + 1, MAX_FLIGHT_BUNDLE_BYTES + 1));
+    let length = 0;
+    while (length < bytes.length) {
+      const count = readSync(fd, bytes, length, bytes.length - length, null);
+      if (count === 0) break;
+      length += count;
+    }
+    if (length > MAX_FLIGHT_BUNDLE_BYTES) throw new Error(`bundle exceeds ${MAX_FLIGHT_BUNDLE_BYTES} byte limit`);
+    parsed = JSON.parse(bytes.subarray(0, length).toString("utf8"));
   } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
     throw new PilotError(`Не удалось прочитать flight bundle: ${error instanceof Error ? error.message : String(error)}`, {
-      hint: "Передайте JSON-файл, созданный oc-pilot flight export.",
+      hint: `Передайте JSON-файл, созданный oc-pilot flight export. ${reason.includes("byte limit") ? reason : ""}`.trim(),
       exitCode: 2,
     });
+  } finally {
+    if (fd !== undefined) {
+      try { closeSync(fd); } catch { /* Do not mask the load result. */ }
+    }
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new PilotError("Flight bundle должен быть JSON-объектом.", {
-      hint: "Передайте файл, созданный oc-pilot flight export.",
-      exitCode: 2,
-    });
-  }
-  const bundle = parsed as FlightExportResult;
-  if (
-    typeof bundle.format !== "string" ||
-    typeof bundle.digest !== "string" ||
-    !bundle.meta ||
-    typeof bundle.meta !== "object" ||
-    !Array.isArray(bundle.events)
-  ) {
+  if (!isFlightBundle(parsed)) {
     throw new PilotError("Flight bundle повреждён: нет обязательных полей.", {
-      hint: "Передайте файл, созданный oc-pilot flight export.",
+      hint: `Ожидается корректный ${FLIGHT_BUNDLE_FORMAT} с валидными метаданными, событиями, чекпоинтами и digest.`,
       exitCode: 2,
     });
   }
-  return bundle;
+  return parsed;
 }
 
 export function signFlightBundle(bundle: FlightExportResult, keyPath: string): FlightExportResult {
