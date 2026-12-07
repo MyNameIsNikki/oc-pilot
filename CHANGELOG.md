@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.176.9
+
+- Validate Flight event payload fields by event kind when present while preserving optional legacy payload fields.
+- Full test suite: 1003 passed, 5 platform-specific skips; version 0.176.9.
+
 ## 0.176.8
 
 - Reject Flight bundles whose declared verification disagrees with the recomputed event chain or whose checkpoint list conflicts with checkpoint events.

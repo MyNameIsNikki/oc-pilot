@@ -859,6 +859,7 @@ test("loadFlightBundle rejects unsupported, malformed and oversized bundles", ()
   const path = join(dir, "invalid-bundle.json");
   try {
     const session = startFlight(dir, "bundle-validation");
+    execInFlight(dir, [process.execPath, "-e", "process.exit(0)"], { quiet: true });
     createCheckpoint(dir, "bundle-cp");
     endFlight(dir);
     const bundle = exportFlight(dir, session.meta.id);
@@ -867,6 +868,14 @@ test("loadFlightBundle rejects unsupported, malformed and oversized bundles", ()
     assert.throws(() => loadFlightBundle(path), /Flight bundle повреждён/);
 
     writeFileSync(path, JSON.stringify({ ...bundle, events: [{ ...bundle.events[0], payload: null }] }), "utf8");
+    assert.throws(() => loadFlightBundle(path), /Flight bundle повреждён/);
+
+    writeFileSync(path, JSON.stringify({
+      ...bundle,
+      events: bundle.events.map((event) => event.kind === "command.end"
+        ? { ...event, payload: { ...event.payload, command: "node" } }
+        : event),
+    }), "utf8");
     assert.throws(() => loadFlightBundle(path), /Flight bundle повреждён/);
 
     writeFileSync(path, JSON.stringify({ ...bundle, checkpoints: [{ ...bundle.checkpoints[0], commit: "bad" }] }), "utf8");

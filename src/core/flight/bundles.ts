@@ -62,12 +62,61 @@ function isGitObjectId(value: unknown): value is string {
   return typeof value === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value);
 }
 
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || value === null || typeof value === "string";
+}
+
+function isCommand(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length > 0 && value.every((part) => typeof part === "string");
+}
+
+function isNonNegativeNumber(value: unknown): boolean {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isOptional(value: unknown, guard: (entry: unknown) => boolean): boolean {
+  return value === undefined || guard(value);
+}
+
+function isEventPayload(kind: string, payload: Record<string, unknown>): boolean {
+  switch (kind) {
+    case "session.start":
+      return isOptional(payload.name, (entry) => typeof entry === "string") &&
+        isOptional(payload.cwd, (entry) => typeof entry === "string") &&
+        isOptional(payload.baseCommit, (entry) => entry === null || isGitObjectId(entry)) &&
+        isOptional(payload.branch, (entry) => entry === null || typeof entry === "string");
+    case "command.start":
+      return isOptional(payload.command, isCommand) &&
+        isOptional(payload.timeoutMs, isNonNegativeNumber);
+    case "command.end":
+      return isOptional(payload.command, isCommand) &&
+        isOptional(payload.exitCode, (entry) => entry === null || Number.isInteger(entry)) &&
+        isOptional(payload.signal, isOptionalString) && isOptional(payload.durationMs, isNonNegativeNumber) &&
+        isOptional(payload.timedOut, (entry) => typeof entry === "boolean") &&
+        isOptional(payload.stdoutTail, (entry) => typeof entry === "string") &&
+        isOptional(payload.stderrTail, (entry) => typeof entry === "string") &&
+        isOptional(payload.error, isOptionalString);
+    case "file.checkpoint":
+      return typeof payload.label === "string" && isGitObjectId(payload.tree) &&
+        isGitObjectId(payload.commit) && isTimestamp(payload.createdAt);
+    case "note":
+      return typeof payload.text === "string";
+    case "session.end":
+      return isOptional(payload.checkpoints, (entry) => Number.isSafeInteger(entry)) &&
+        isOptional(payload.commands, (entry) => Number.isSafeInteger(entry)) &&
+        isOptional(payload.durationMs, isNonNegativeNumber);
+    default:
+      return true;
+  }
+}
+
 function isFlightEvent(value: unknown): value is FlightEvent {
   if (!isRecord(value)) return false;
   return Number.isSafeInteger(value.seq) && (value.seq as number) > 0 &&
     isTimestamp(value.ts) && typeof value.kind === "string" && FLIGHT_EVENT_KINDS.has(value.kind) &&
     typeof value.prev === "string" && (value.prev === "genesis" || /^sha256:[0-9a-f]{64}$/.test(value.prev)) &&
-    typeof value.hash === "string" && /^sha256:[0-9a-f]{64}$/.test(value.hash) && isRecord(value.payload);
+    typeof value.hash === "string" && /^sha256:[0-9a-f]{64}$/.test(value.hash) && isRecord(value.payload) &&
+    isEventPayload(value.kind, value.payload);
 }
 
 function isFlightMeta(value: unknown): value is FlightMeta {
