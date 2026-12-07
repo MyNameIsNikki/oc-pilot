@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { collectAddedLines } from "./alien-dna.js";
 import { collectChangedFiles, splitDiffBlocks } from "./diff.js";
@@ -171,14 +172,26 @@ export function readWardenPolicy(cwd: string): WardenPolicy | undefined {
 
 export function initWardenPolicy(cwd: string, force: boolean): { written: string; existed: boolean } {
   const path = wardenPolicyPath(cwd);
-  if (existsSync(path) && !force) {
+  mkdirSync(dirname(path), { recursive: true });
+  const existing = lstatSync(path, { throwIfNoEntry: false });
+  if (existing && !force) {
     throw new PilotError("Политика уже существует", {
       hint: "Используйте --force, чтобы перезаписать.",
       exitCode: 2,
     });
   }
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(SAMPLE_POLICY, null, 2)}\n`, "utf8");
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    if (existing?.isSymbolicLink()) throw new Error("Policy destination must not be a symbolic link");
+    writeFileSync(temporary, `${JSON.stringify(SAMPLE_POLICY, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    renameSync(temporary, path);
+  } catch (error) {
+    try { unlinkSync(temporary); } catch { /* best effort cleanup */ }
+    throw new PilotError(`Не удалось атомарно сохранить политику: ${path}`, {
+      hint: error instanceof Error ? error.message : "Проверьте путь и права на запись.",
+      exitCode: 2,
+    });
+  }
   return { written: WARDEN_POLICY, existed: false };
 }
 

@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runShellCommand } from "./command.js";
 import { PilotError } from "./errors.js";
@@ -306,7 +306,19 @@ function isCanonicalTimestamp(value: string): boolean {
 function writeVaccineStore(cwd: string, store: VaccineStore): void {
   const path = vaccineStorePath(cwd);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(store, null, 2)}\n`, "utf8");
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    const existing = lstatSync(path, { throwIfNoEntry: false });
+    if (existing?.isSymbolicLink()) throw new Error("Vaccine store destination must not be a symbolic link");
+    writeFileSync(temporary, `${JSON.stringify(store, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    renameSync(temporary, path);
+  } catch (error) {
+    try { unlinkSync(temporary); } catch { /* best effort cleanup */ }
+    throw new PilotError(`Не удалось атомарно сохранить хранилище вакцин: ${path}`, {
+      hint: error instanceof Error ? error.message : "Проверьте путь и права на запись.",
+      exitCode: 2,
+    });
+  }
 }
 
 /** Stores a verified vaccine and its test file. */

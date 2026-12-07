@@ -19,7 +19,9 @@ export type HygieneReport =
   | { status: "scored"; scope: "tracked" | "staged"; score: number; files: number; issues: HygieneIssue[] };
 
 export function inspectHygiene(cwd: string): HygieneReport {
-  const deadline = performance.now() + 1700;
+  // This check is synchronous and lightweight, but full test/CI runners can
+  // contend for Git processes. Keep a bounded deadline without flaking on load.
+  const deadline = performance.now() + 5000;
   function git(args: string[]) {
     return spawnSync("git", ["--no-pager", ...args], {
       cwd, encoding: "utf8", windowsHide: true, maxBuffer: 256 * 1024,

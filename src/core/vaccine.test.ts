@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -152,6 +152,44 @@ test("forgetVaccine and clearVaccines remove stored vaccines", () => {
     });
     assert.equal(clearVaccines(repo.dir).removed, 1);
     assert.deepEqual(listVaccines(repo.dir).vaccines, []);
+  } finally {
+    rmSync(repo.dir, { recursive: true, force: true });
+  }
+});
+
+test("vaccine store atomically replaces regular files and preserves symlink targets", (t) => {
+  const repo = makeRepo();
+  const path = vaccineStorePath(repo.dir);
+  const outside = join(repo.dir, "outside.json");
+  try {
+    mkdirSync(join(repo.dir, ".oc-pilot"), { recursive: true });
+    writeFileSync(path, JSON.stringify({ version: 1, vaccines: [] }), "utf8");
+    const record = storeVaccine(repo.dir, {
+      bug: repo.bug,
+      fix: repo.fix,
+      command: "node --test {file}",
+      reason: "atomic write",
+      test: hypothesis("2").test,
+    });
+    assert.equal(listVaccines(repo.dir).vaccines[0]?.id, record.id);
+
+    writeFileSync(outside, "outside stays unchanged", "utf8");
+    rmSync(path);
+    try {
+      symlinkSync(outside, path, "file");
+    } catch {
+      t.skip("symlink creation is unavailable");
+      return;
+    }
+    assert.throws(() => storeVaccine(repo.dir, {
+      bug: "a".repeat(40),
+      fix: "b".repeat(40),
+      command: "node --test {file}",
+      reason: "must not follow a symlink",
+      test: hypothesis("2").test,
+    }), /Не удалось прочитать хранилище вакцин/);
+    assert.equal(readFileSync(outside, "utf8"), "outside stays unchanged");
+    assert.equal(readlinkSync(path), outside);
   } finally {
     rmSync(repo.dir, { recursive: true, force: true });
   }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -149,6 +149,33 @@ test("initWardenPolicy writes the sample policy and renderWardenPolicy lists it"
     const text = renderWardenPolicy(stored ?? SAMPLE_POLICY);
     assert.match(text, /no-eval/);
     assert.match(text, /tests-required/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("initWardenPolicy atomically replaces regular files and refuses symlink destinations", (t) => {
+  const dir = makeDir();
+  const path = join(dir, ".oc-pilot", "policy.json");
+  const outside = join(dir, "outside.json");
+  try {
+    mkdirSync(join(dir, ".oc-pilot"), { recursive: true });
+    writeFileSync(path, "previous policy", "utf8");
+    assert.throws(() => initWardenPolicy(dir, false), /уже существует/);
+    initWardenPolicy(dir, true);
+    assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), SAMPLE_POLICY);
+
+    writeFileSync(outside, "outside stays unchanged", "utf8");
+    rmSync(path);
+    try {
+      symlinkSync(outside, path, "file");
+    } catch {
+      t.skip("symlink creation is unavailable");
+      return;
+    }
+    assert.throws(() => initWardenPolicy(dir, true), /атомарно сохранить политику/);
+    assert.equal(readFileSync(outside, "utf8"), "outside stays unchanged");
+    assert.equal(readlinkSync(path), outside);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

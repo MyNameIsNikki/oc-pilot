@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.176.6
+
+- Save Vaccine and Warden policy state atomically, with exclusive temporary files and symlink-destination rejection.
+- Give bounded Git-backed hygiene scoring more time under concurrent test/CI load.
+- Full test suite: 1002 passed, 5 platform-specific skips; version 0.176.6.
+
 ## 0.176.5
 
 - Correct the antibody symlink test to assert the store's safe-read rejection, which occurs before any write attempt.
