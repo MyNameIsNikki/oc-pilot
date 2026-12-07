@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -67,6 +67,33 @@ test("learnAntibodies stores SAST findings and dedupes repeat runs", () => {
     const second = learnAntibodies(dir);
     assert.equal(second.added, 0);
     assert.equal(second.total, first.total);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("antibody store atomically replaces regular files and refuses symlink destinations", (t) => {
+  const dir = makeRepo();
+  const path = antibodyStorePath(dir);
+  const outside = join(dir, "outside.json");
+  try {
+    mkdirSync(join(dir, ".oc-pilot"), { recursive: true });
+    writeFileSync(path, JSON.stringify({ version: 1, signatures: [] }), "utf8");
+    const learned = learnAntibodies(dir);
+    assert.ok(learned.added > 0);
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).signatures.length, learned.total);
+
+    writeFileSync(outside, "outside stays unchanged", "utf8");
+    rmSync(path);
+    try {
+      symlinkSync(outside, path, "file");
+    } catch {
+      t.skip("symlink creation is unavailable");
+      return;
+    }
+    assert.throws(() => learnAntibodies(dir), /cannot be saved atomically/);
+    assert.equal(readFileSync(outside, "utf8"), "outside stays unchanged");
+    assert.equal(readlinkSync(path), outside);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

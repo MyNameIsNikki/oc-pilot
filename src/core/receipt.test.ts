@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { PilotError } from "./errors.js";
 import type { PreflightReport } from "./preflight.js";
 import {
   RECEIPT_VERSION,
@@ -364,7 +365,10 @@ test("saveReceipt atomically replaces regular files and refuses symlink destinat
       t.skip("symlink creation is unavailable");
       return;
     }
-    assert.throws(() => saveReceipt(dir, second, linked), /символической ссылкой/);
+    assert.throws(
+      () => saveReceipt(dir, second, linked),
+      (error: unknown) => error instanceof PilotError && /symbolic link/.test(error.hint ?? ""),
+    );
     assert.equal(readFileSync(outside, "utf8"), "outside stays unchanged");
     assert.equal(readlinkSync(linked), outside);
   } finally {

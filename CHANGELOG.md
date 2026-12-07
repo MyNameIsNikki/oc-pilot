@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.176.4
+
+- Fix receipt symlink test to assert the structured error hint so CI and release validation pass.
+- Save learned antibody signatures atomically and reject symlink destinations.
+- Full test suite: 1002 passed, 3 platform-specific skips; version 0.176.4.
+
 ## 0.176.3
 
 - Save evidence receipts atomically through an exclusive temporary file and reject symlink destinations, preserving existing receipts if replacement fails.

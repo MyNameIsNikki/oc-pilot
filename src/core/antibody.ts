@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { collectAddedLines } from "./alien-dna.js";
 import { PilotError } from "./errors.js";
@@ -201,7 +201,19 @@ export function readAntibodyStore(cwd: string): AntibodyStore {
 function writeAntibodyStore(cwd: string, store: AntibodyStore): void {
   const path = antibodyStorePath(cwd);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(store, null, 2)}\n`, "utf8");
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    const existing = lstatSync(path, { throwIfNoEntry: false });
+    if (existing?.isSymbolicLink()) throw new Error("Antibody store destination must not be a symbolic link");
+    writeFileSync(temporary, `${JSON.stringify(store, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    renameSync(temporary, path);
+  } catch (error) {
+    try { unlinkSync(temporary); } catch { /* best effort cleanup */ }
+    throw new PilotError("Antibody store cannot be saved atomically", {
+      hint: error instanceof Error ? error.message : "Check the store path and write permissions.",
+      exitCode: 2,
+    });
+  }
 }
 
 /** Learns every SAST finding in the repository as a reusable signature. */
