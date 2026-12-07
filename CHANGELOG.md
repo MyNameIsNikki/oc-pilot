@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.176.8
+
+- Reject Flight bundles whose declared verification disagrees with the recomputed event chain or whose checkpoint list conflicts with checkpoint events.
+- Full test suite: 1003 passed, 5 platform-specific skips; version 0.176.8.
+
 ## 0.176.7
 
 - Validate imported Flight bundles against the supported v1 schema and bound file reads before parsing.

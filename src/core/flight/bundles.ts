@@ -97,6 +97,18 @@ function isFlightBundle(value: unknown): value is FlightExportResult {
     !Number.isSafeInteger(verification.events) || !Array.isArray(verification.errors) ||
     !verification.errors.every((error) => typeof error === "string")) return false;
   if (verification.events !== value.events.length) return false;
+  const computedVerification = verifyFlightEvents(value.events);
+  if (verification.valid !== computedVerification.valid ||
+    JSON.stringify(verification.errors) !== JSON.stringify(computedVerification.errors)) return false;
+  const eventCheckpoints = value.events
+    .filter((event) => event.kind === "file.checkpoint")
+    .map((event) => event.payload);
+  if (eventCheckpoints.length !== value.checkpoints.length) return false;
+  for (const [index, event] of eventCheckpoints.entries()) {
+    const checkpoint = value.checkpoints[index];
+    if (!checkpoint || event.label !== checkpoint.label || event.tree !== checkpoint.tree ||
+      event.commit !== checkpoint.commit || event.createdAt !== checkpoint.createdAt) return false;
+  }
   return true;
 }
 

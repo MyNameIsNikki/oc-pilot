@@ -872,6 +872,15 @@ test("loadFlightBundle rejects unsupported, malformed and oversized bundles", ()
     writeFileSync(path, JSON.stringify({ ...bundle, checkpoints: [{ ...bundle.checkpoints[0], commit: "bad" }] }), "utf8");
     assert.throws(() => loadFlightBundle(path), /Flight bundle повреждён/);
 
+    writeFileSync(path, JSON.stringify({
+      ...bundle,
+      checkpoints: [{ ...bundle.checkpoints[0], commit: "a".repeat(40) }],
+    }), "utf8");
+    assert.throws(() => loadFlightBundle(path), /Flight bundle повреждён/);
+
+    writeFileSync(path, JSON.stringify({ ...bundle, verification: { ...bundle.verification, valid: false } }), "utf8");
+    assert.throws(() => loadFlightBundle(path), /Flight bundle повреждён/);
+
     writeFileSync(path, JSON.stringify({ ...bundle, signature: { type: "unknown", value: "bad" } }), "utf8");
     assert.equal(verifyFlightBundle(path).signature, "invalid");
     assert.equal(verifyFlightBundle(path).valid, false);
