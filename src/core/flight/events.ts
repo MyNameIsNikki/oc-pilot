@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { PilotError } from "../errors.js";
 import type { FlightEvent, FlightEventKind, FlightVerifyResult } from "./types.js";
@@ -21,10 +21,40 @@ function eventsPath(dir: string): string {
   return join(dir, "events.jsonl");
 }
 
+const MAX_FLIGHT_EVENTS_BYTES = 64 * 1024 * 1024;
+
 export function readFlightEvents(dir: string): FlightEvent[] {
   const file = eventsPath(dir);
   if (!existsSync(file)) return [];
-  const text = readFileSync(file, "utf8");
+  let fd: number | undefined;
+  let text: string;
+  try {
+    const before = lstatSync(file);
+    if (!before.isFile() || before.isSymbolicLink() || before.size > MAX_FLIGHT_EVENTS_BYTES) throw new Error("invalid journal file");
+    fd = openSync(file, "r");
+    const opened = fstatSync(fd);
+    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino || opened.size > MAX_FLIGHT_EVENTS_BYTES) {
+      throw new Error("journal file changed while opening");
+    }
+    const bytes = Buffer.allocUnsafe(Math.min(opened.size + 1, MAX_FLIGHT_EVENTS_BYTES + 1));
+    let length = 0;
+    while (length < bytes.length) {
+      const count = readSync(fd, bytes, length, bytes.length - length, null);
+      if (count === 0) break;
+      length += count;
+    }
+    if (length > MAX_FLIGHT_EVENTS_BYTES) throw new Error("journal exceeds size limit");
+    text = bytes.subarray(0, length).toString("utf8");
+  } catch {
+    throw new PilotError("Не удалось безопасно прочитать журнал полёта.", {
+      hint: `Файл ${file} повреждён, подменён ссылкой или превышает лимит 64 МиБ. Сохраните его отдельно для восстановления.`,
+      exitCode: 2,
+    });
+  } finally {
+    if (fd !== undefined) {
+      try { closeSync(fd); } catch { /* Do not mask the load result. */ }
+    }
+  }
   const events: FlightEvent[] = [];
   for (const [index, line] of text.split(/\r?\n/).entries()) {
     if (!line.trim()) continue;
@@ -72,12 +102,24 @@ export function appendFlightEvent(
 export function verifyFlightEvents(events: FlightEvent[]): FlightVerifyResult {
   const errors: string[] = [];
   let previous = "genesis";
+  let sessionStarted = false;
+  let sessionEnded = false;
   for (const [index, event] of events.entries()) {
     if (typeof event !== "object" || event === null || Array.isArray(event)) {
       errors.push(`Событие ${index + 1}: неверная структура.`);
       previous = "invalid";
       continue;
     }
+    if (!sessionStarted && event.kind !== "session.start") {
+      errors.push(`Событие ${index + 1}: журнал должен начинаться с session.start.`);
+    } else if (sessionStarted && event.kind === "session.start") {
+      errors.push(`Событие ${index + 1}: повторное session.start.`);
+    }
+    if (sessionEnded) {
+      errors.push(`Событие ${index + 1}: событие после session.end.`);
+    }
+    if (event.kind === "session.end") sessionEnded = true;
+    if (event.kind === "session.start") sessionStarted = true;
     if (event.seq !== index + 1) {
       errors.push(`Событие ${index + 1}: ожидался seq ${index + 1}, получен ${event.seq}.`);
     }

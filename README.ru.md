@@ -26,10 +26,10 @@
 
 ## Быстрый старт
 
-Установите опубликованную версию из npm — на момент подготовки документации это `0.177.0`:
+Установите опубликованную версию из npm — `0.178.0`:
 
 ```sh
-npx oc-pilot@0.177.0
+npx oc-pilot@0.178.0
 ```
 
 Быстрая проверка показывает **AI Hygiene Score**, до трёх проблем и одну рекомендуемую следующую команду. Она анализирует отслеживаемые изменения относительно `HEAD`, а до первого коммита — только staged-изменения. Команда не запускает тесты и не вызывает модель. Для пустого или слишком большого diff оценка не рассчитывается.
@@ -38,23 +38,23 @@ npx oc-pilot@0.177.0
 
 ```sh
 git add -A
-npx oc-pilot@0.177.0 check preflight --staged
+npx oc-pilot@0.178.0 check preflight --staged
 ```
 
 `--staged` проверяет только индекс. Для отслеживаемых изменений вне индекса используйте `--unstaged`, для сравнения ветки с базой — `--base main`. Preflight не заменяет запуск тестового набора проекта.
 
 ```sh
 # Проверить незастейдженные отслеживаемые изменения
-npx oc-pilot@0.177.0 check preflight --unstaged
+npx oc-pilot@0.178.0 check preflight --unstaged
 
 # Проверить ветку относительно main
-npx oc-pilot@0.177.0 check preflight --base main
+npx oc-pilot@0.178.0 check preflight --base main
 
 # Запустить демонстрацию в отдельном временном репозитории
-npx oc-pilot@0.177.0 demo
+npx oc-pilot@0.178.0 demo
 ```
 
-Примеры используют опубликованную версию `0.177.0`. При обновлении фиксируйте версию, которую проверила ваша команда.
+Примеры используют опубликованную версию `0.178.0`. При обновлении фиксируйте версию, которую проверила ваша команда.
 
 ## Security-проверки и тесты
 
@@ -89,7 +89,7 @@ npx oc-pilot@0.177.0 demo
 Патч от модели сначала можно посмотреть, не применяя:
 
 ```sh
-npx oc-pilot@0.177.0 fix patch --staged
+npx oc-pilot@0.178.0 fix patch --staged
 ```
 
 Перед применением внимательно проверьте diff патча. Для справки по флагам используйте [каталог команд](docs/reference.ru.md).
@@ -123,7 +123,7 @@ npx oc-pilot@0.177.0 fix patch --staged
   "mcpServers": {
     "oc-pilot": {
       "command": "npx",
-      "args": ["-y", "oc-pilot@0.177.0", "mcp", "--read-only", "--cwd", "/absolute/path/to/project"]
+      "args": ["-y", "oc-pilot@0.178.0", "mcp", "--read-only", "--cwd", "/absolute/path/to/project"]
     }
   }
 }
@@ -134,7 +134,7 @@ npx oc-pilot@0.177.0 fix patch --staged
 Из каталога репозитория:
 
 ```sh
-claude mcp add oc-pilot -- npx -y oc-pilot@0.177.0 mcp --read-only --cwd .
+claude mcp add oc-pilot -- npx -y oc-pilot@0.178.0 mcp --read-only --cwd .
 claude mcp list
 ```
 
@@ -149,7 +149,7 @@ claude mcp list
     "servers": {
       "oc-pilot": {
         "type": "local",
-        "command": ["npx", "-y", "oc-pilot@0.177.0", "mcp", "--read-only", "--cwd", "."]
+        "command": ["npx", "-y", "oc-pilot@0.178.0", "mcp", "--read-only", "--cwd", "."]
       }
     }
   }
@@ -163,19 +163,19 @@ claude mcp list
 Receipt сохраняет сведения о проверках и состоянии изменения. Подпись подтверждает авторство подписанного содержимого при корректной проверке ключа, но не доказывает, что тесты достаточны или система безопасна.
 
 ```sh
-npx oc-pilot@0.177.0 receipt --staged
-npx oc-pilot@0.177.0 receipt --verify
+npx oc-pilot@0.178.0 receipt --staged
+npx oc-pilot@0.178.0 receipt --verify
 ```
 
 Flight Recorder ведёт локальную хеш-цепочку событий. Он может записывать команды и заметки, создавать контрольные точки рабочего дерева, повторять checkpoint в отдельном worktree и экспортировать redacted bundle.
 
 ```sh
-npx oc-pilot@0.177.0 flight start --name "review agent change"
-npx oc-pilot@0.177.0 flight checkpoint --label before-fix
-npx oc-pilot@0.177.0 flight exec -- npm test
-npx oc-pilot@0.177.0 flight checkpoint --label after-fix
-npx oc-pilot@0.177.0 flight end
-npx oc-pilot@0.177.0 flight export
+npx oc-pilot@0.178.0 flight start --name "review agent change"
+npx oc-pilot@0.178.0 flight checkpoint --label before-fix
+npx oc-pilot@0.178.0 flight exec -- npm test
+npx oc-pilot@0.178.0 flight checkpoint --label after-fix
+npx oc-pilot@0.178.0 flight end
+npx oc-pilot@0.178.0 flight export
 ```
 
 Журнал подтверждает целостность записанных событий, но не может автоматически захватить действия каждого внешнего агента или доказать поведение production-системы.

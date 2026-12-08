@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { PilotError } from "../errors.js";
 import { getRepoRoot, runGit } from "../git.js";
 import { appendFlightEvent, readFlightEvents, verifyFlightEvents } from "./events.js";
 import type { FlightDeleteResult, FlightEvent, FlightListEntry, FlightMeta, FlightPruneOptions, FlightPruneResult, FlightSession, FlightShow } from "./types.js";
+
+const MAX_FLIGHT_META_BYTES = 64 * 1024;
 
 function isAbsoluteLike(value: string): boolean {
   return /^(?:[A-Za-z]:[\\/]|\/|\\\\)/.test(value);
@@ -47,8 +49,55 @@ function currentPath(root: string): string {
 }
 
 function readMeta(dir: string): FlightMeta {
-  const text = readFileSync(metaPath(dir), "utf8");
-  return JSON.parse(text) as FlightMeta;
+  const path = metaPath(dir);
+  let fd: number | undefined;
+  let value: unknown;
+  try {
+    const before = lstatSync(path);
+    if (!before.isFile() || before.isSymbolicLink() || before.size > MAX_FLIGHT_META_BYTES) throw new Error("invalid metadata file");
+    fd = openSync(path, "r");
+    const opened = fstatSync(fd);
+    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino || opened.size > MAX_FLIGHT_META_BYTES) {
+      throw new Error("metadata file changed while opening");
+    }
+    const bytes = Buffer.allocUnsafe(Math.min(opened.size + 1, MAX_FLIGHT_META_BYTES + 1));
+    let length = 0;
+    while (length < bytes.length) {
+      const count = readSync(fd, bytes, length, bytes.length - length, null);
+      if (count === 0) break;
+      length += count;
+    }
+    if (length > MAX_FLIGHT_META_BYTES) throw new Error("metadata exceeds size limit");
+    value = JSON.parse(bytes.subarray(0, length).toString("utf8"));
+  } catch {
+    throw new PilotError("Не удалось прочитать метаданные полёта.", {
+      hint: `Файл ${path} повреждён, не является обычным файлом или превышает лимит 64 КиБ. Сохраните его для восстановления или исправьте вручную.`,
+      exitCode: 2,
+    });
+  } finally {
+    if (fd !== undefined) {
+      try { closeSync(fd); } catch { /* Do not mask the load result. */ }
+    }
+  }
+  const meta = value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+  if (
+    !meta ||
+    typeof meta.id !== "string" || !/^[A-Za-z0-9._-]+$/.test(meta.id) || meta.id !== basename(dir) ||
+    typeof meta.name !== "string" || meta.name.trim().length === 0 || meta.name.length > 1000 ||
+    typeof meta.startedAt !== "string" ||
+    !Number.isFinite(Date.parse(meta.startedAt)) ||
+    typeof meta.cwd !== "string" || meta.cwd.length === 0 || meta.cwd.length > 32_768 ||
+    !(meta.baseCommit === null || (typeof meta.baseCommit === "string" && /^[0-9a-f]{40,64}$/i.test(meta.baseCommit))) ||
+    !(meta.branch === null || (typeof meta.branch === "string" && meta.branch.length <= 1000))
+  ) {
+    throw new PilotError("Некорректная структура метаданных полёта.", {
+      hint: `Проверьте поля в ${metaPath(dir)}: id должен совпадать с каталогом, name/cwd быть непустыми, startedAt — датой, baseCommit — null или Git hash.`,
+      exitCode: 2,
+    });
+  }
+  return meta as unknown as FlightMeta;
 }
 
 function writeMeta(dir: string, meta: FlightMeta): void {

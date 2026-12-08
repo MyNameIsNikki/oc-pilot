@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.178.0
+
+- Harden Flight Recorder storage reads: bound journal and metadata sizes, reject symlink/replaced files, validate metadata before use, and fail closed with recovery-oriented errors.
+- Validate session lifecycle integrity: require one initial `session.start`, forbid duplicate starts and events after `session.end`.
+- Add regression coverage for malformed metadata, invalid identifiers and fields, oversized files, symlinked storage, and invalid lifecycle sequences.
+- Full test suite: 1009 passed, 5 platform-specific skips; version 0.178.0.
+
 ## 0.177.0
 
 - Harden Flight Recorder integrity: malformed events poison the chain, and writes or finalization refuse to extend a tampered active journal.

@@ -31,10 +31,10 @@ The project is designed to answer **what was checked and what remains uncertain*
 From the root of a Git repository:
 
 ```sh
-npx oc-pilot@0.177.0
+npx oc-pilot@0.178.0
 ```
 
-The examples below use `0.177.0`, the current release. Pin the version your team has reviewed when adopting a newer release.
+The examples below use `0.178.0`, the current release. Pin the version your team has reviewed when adopting a newer release.
 
 The quick check reports an **AI Hygiene Score**, up to three issues, and one suggested next command. It examines tracked changes relative to `HEAD`; before the first commit it examines staged changes. It does not invoke a model or run tests. An empty or oversized diff receives no score.
 
@@ -42,7 +42,7 @@ For the pre-commit gate, stage exactly what you intend to commit:
 
 ```sh
 git add -A
-npx oc-pilot@0.177.0 check preflight --staged
+npx oc-pilot@0.178.0 check preflight --staged
 ```
 
 You will see which checks passed and which need attention. Fix the underlying issue, then run the gate again. For example, restore a weakened assertion instead of silencing the finding.
@@ -51,13 +51,13 @@ Useful alternatives:
 
 ```sh
 # Inspect tracked, unstaged changes
-npx oc-pilot@0.177.0 check preflight --unstaged
+npx oc-pilot@0.178.0 check preflight --unstaged
 
 # Review a committed branch against its base
-npx oc-pilot@0.177.0 check preflight --base main
+npx oc-pilot@0.178.0 check preflight --base main
 
 # See the built-in walkthrough in a throwaway repository
-npx oc-pilot@0.177.0 demo
+npx oc-pilot@0.178.0 demo
 ```
 
 `--staged` only sees staged files. Preflight is a gate around your workflow, not a replacement for the project's own test suite.
@@ -104,7 +104,7 @@ The command proposes a patch without applying it. Review the patch, then opt int
 
 ## What is inside the gate?
 
-The grouped CLI keeps common checks discoverable. Pin `0.177.0` in these examples; use the version your team has reviewed when adopting a newer release.
+The grouped CLI keeps common checks discoverable. Pin `0.178.0` in these examples; use the version your team has reviewed when adopting a newer release.
 
 | Command | Use it for |
 | --- | --- |
@@ -121,9 +121,9 @@ The repository also includes workflows for Intent, receipts, Flight Recorder, mu
 Browse all flags and examples in the [command reference](docs/reference.md):
 
 ```sh
-npx oc-pilot@0.177.0 --help
-npx oc-pilot@0.177.0 help check preflight
-npx oc-pilot@0.177.0 lab --help
+npx oc-pilot@0.178.0 --help
+npx oc-pilot@0.178.0 help check preflight
+npx oc-pilot@0.178.0 lab --help
 ```
 
 ## Connect your coding agent with MCP
@@ -141,7 +141,7 @@ Merge this entry into your project's `.cursor/mcp.json`, preserving existing ser
   "mcpServers": {
     "oc-pilot": {
       "command": "npx",
-      "args": ["-y", "oc-pilot@0.177.0", "mcp", "--read-only", "--cwd", "/absolute/path/to/project"]
+      "args": ["-y", "oc-pilot@0.178.0", "mcp", "--read-only", "--cwd", "/absolute/path/to/project"]
     }
   }
 }
@@ -152,7 +152,7 @@ Merge this entry into your project's `.cursor/mcp.json`, preserving existing ser
 From the repository:
 
 ```sh
-claude mcp add oc-pilot -- npx -y oc-pilot@0.177.0 mcp --read-only --cwd .
+claude mcp add oc-pilot -- npx -y oc-pilot@0.178.0 mcp --read-only --cwd .
 claude mcp list
 ```
 
@@ -167,7 +167,7 @@ Merge this into the project's `opencode.jsonc`, then verify it with `opencode mc
     "servers": {
       "oc-pilot": {
         "type": "local",
-        "command": ["npx", "-y", "oc-pilot@0.177.0", "mcp", "--read-only", "--cwd", "."]
+        "command": ["npx", "-y", "oc-pilot@0.178.0", "mcp", "--read-only", "--cwd", "."]
       }
     }
   }
@@ -185,8 +185,8 @@ When a change needs more than a terminal line, preserve the evidence.
 Receipts can record the commit, diff, tests, preflight results, worktree state, and evidence completeness. Optional Ed25519 signing adds an authenticity check; it does not turn the recorded checks into a guarantee about external systems.
 
 ```sh
-npx oc-pilot@0.177.0 receipt --staged
-npx oc-pilot@0.177.0 receipt --verify
+npx oc-pilot@0.178.0 receipt --staged
+npx oc-pilot@0.178.0 receipt --verify
 ```
 
 ### Flight Recorder
@@ -194,12 +194,12 @@ npx oc-pilot@0.177.0 receipt --verify
 Flight Recorder captures a local agent session as a hash-chained journal. It can record commands and notes, create full-worktree checkpoints without moving `HEAD`, replay a checkpoint in a shadow worktree, compare or bisect checkpoints, export a redacted bundle, and verify the exported evidence.
 
 ```sh
-npx oc-pilot@0.177.0 flight start --name "review agent change"
-npx oc-pilot@0.177.0 flight checkpoint --label before-fix
-npx oc-pilot@0.177.0 flight exec -- npm test
-npx oc-pilot@0.177.0 flight checkpoint --label after-fix
-npx oc-pilot@0.177.0 flight end
-npx oc-pilot@0.177.0 flight export
+npx oc-pilot@0.178.0 flight start --name "review agent change"
+npx oc-pilot@0.178.0 flight checkpoint --label before-fix
+npx oc-pilot@0.178.0 flight exec -- npm test
+npx oc-pilot@0.178.0 flight checkpoint --label after-fix
+npx oc-pilot@0.178.0 flight end
+npx oc-pilot@0.178.0 flight export
 ```
 
 The recorder reports the history it captured. It cannot observe every external agent or prove that a passing local command represents production behavior.
@@ -209,7 +209,7 @@ The recorder reports the history it captured. It cannot observe every external a
 For a repeatable team or CI setup, pin the version you tested:
 
 ```sh
-npm install --save-dev oc-pilot@0.177.0
+npm install --save-dev oc-pilot@0.178.0
 npx oc-pilot check preflight --staged
 ```
 

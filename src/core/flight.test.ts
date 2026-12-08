@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -21,6 +21,7 @@ import {
   exportFlight,
   filterFlightEvents,
   flightStats,
+  flightEventHash,
   flightStatus,
   loadFlightBundle,
   flightShowFromBundle,
@@ -162,6 +163,39 @@ test("verifyFlightEvents does not trust a valid hash after a malformed event", (
   }
 });
 
+test("verifyFlightEvents rejects lifecycle events outside the session boundaries", () => {
+  const dir = makeRepo();
+  try {
+    const session = startFlight(dir, "lifecycle boundaries");
+    appendFlightEvent(session.dir, "note", { text: "before end" });
+    const events = readFlightEvents(session.dir);
+    const ended = endFlight(dir);
+    const tailBase = {
+      seq: ended.events.length + 1,
+      ts: new Date().toISOString(),
+      kind: "note" as const,
+      prev: ended.events.at(-1)!.hash,
+      payload: { text: "after end" },
+    };
+    assert.equal(
+      verifyFlightEvents([...ended.events, { ...tailBase, hash: flightEventHash(tailBase) }]).valid,
+      false,
+    );
+
+    const restartedBase = {
+      seq: 2,
+      ts: new Date().toISOString(),
+      kind: "session.start" as const,
+      prev: events[0]!.hash,
+      payload: { name: "second start" },
+    };
+    const duplicateStart = [events[0]!, { ...restartedBase, hash: flightEventHash(restartedBase) }];
+    assert.ok(verifyFlightEvents(duplicateStart).errors.some((error) => error.includes("повторное session.start")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("addFlightNote refuses to extend a tampered active journal", () => {
   const dir = makeRepo();
   try {
@@ -282,6 +316,63 @@ test("readFlightEvents rejects malformed JSONL", () => {
     const session = startFlight(dir, "broken");
     writeFileSync(join(session.dir, "events.jsonl"), "{not json}\n", "utf8");
     assert.throws(() => readFlightEvents(session.dir), /Повреждён журнал/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Flight Recorder reports malformed or invalid metadata as a recovery error", () => {
+  const dir = makeRepo();
+  try {
+    const session = startFlight(dir, "metadata validation");
+    const metadataPath = join(session.dir, "meta.json");
+    writeFileSync(metadataPath, "{broken", "utf8");
+    assert.throws(() => activeFlight(dir), /Не удалось прочитать метаданные полёта/);
+
+    writeFileSync(metadataPath, JSON.stringify({ ...session.meta, startedAt: "not-a-date" }), "utf8");
+    assert.throws(() => showFlight(dir, session.meta.id), /Некорректная структура метаданных/);
+
+    writeFileSync(metadataPath, JSON.stringify({ ...session.meta, id: ".." }), "utf8");
+    assert.throws(() => activeFlight(dir), /Некорректная структура метаданных/);
+
+    for (const invalid of [
+      { ...session.meta, name: "   " },
+      { ...session.meta, cwd: "" },
+      { ...session.meta, baseCommit: "not-a-git-hash" },
+    ]) {
+      writeFileSync(metadataPath, JSON.stringify(invalid), "utf8");
+      assert.throws(() => showFlight(dir, session.meta.id), /Некорректная структура метаданных/);
+    }
+
+    writeFileSync(metadataPath, "{}", "utf8");
+    truncateSync(metadataPath, 64 * 1024 + 1);
+    assert.throws(() => activeFlight(dir), /Не удалось прочитать метаданные полёта/);
+
+    writeFileSync(metadataPath, JSON.stringify(session.meta), "utf8");
+    const eventsPath = join(session.dir, "events.jsonl");
+    const eventsTarget = join(session.dir, "events-target.jsonl");
+    writeFileSync(eventsTarget, readFileSync(eventsPath, "utf8"), "utf8");
+    rmSync(eventsPath);
+    try {
+      symlinkSync(eventsTarget, eventsPath);
+      assert.throws(() => readFlightEvents(session.dir), /Не удалось безопасно прочитать журнал/);
+    } catch (error) {
+      if (!(error instanceof Error) || !["EPERM", "EACCES", "ENOTSUP", "UNKNOWN"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    }
+
+    writeFileSync(eventsPath, "", "utf8");
+    truncateSync(eventsPath, 64 * 1024 * 1024 + 1);
+    assert.throws(() => readFlightEvents(session.dir), /Не удалось безопасно прочитать журнал/);
+    writeFileSync(eventsPath, "", "utf8");
+    const target = join(session.dir, "meta-target.json");
+    writeFileSync(target, JSON.stringify(session.meta), "utf8");
+    rmSync(metadataPath);
+    try {
+      symlinkSync(target, metadataPath);
+      assert.throws(() => activeFlight(dir), /Не удалось прочитать метаданные полёта/);
+    } catch (error) {
+      if (!(error instanceof Error) || !["EPERM", "EACCES", "ENOTSUP", "UNKNOWN"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
