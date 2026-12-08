@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
+  <title id="title">Example oc-pilot security preflight report</title>
+  <desc id="desc">A redacted example report showing a critical secret, high SAST finding, authorization issue, weakened test, and a passing injection check.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101827"/><stop offset="1" stop-color="#17243a"/></linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#020617" flood-opacity=".4"/></filter>
+  </defs>
+  <rect width="1200" height="520" rx="28" fill="url(#bg)"/>
+  <text x="64" y="68" fill="#e2e8f0" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="700" letter-spacing="3">EXAMPLE OUTPUT · SYNTHETIC FINDINGS</text>
+  <text x="64" y="110" fill="#fff" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="700">A gate should show its work</text>
+  <g filter="url(#shadow)">
+    <rect x="64" y="145" width="1072" height="315" rx="18" fill="#0b1220" stroke="#334155"/>
+    <rect x="64" y="145" width="1072" height="46" rx="18" fill="#1e293b"/>
+    <circle cx="91" cy="168" r="6" fill="#fb7185"/><circle cx="111" cy="168" r="6" fill="#fbbf24"/><circle cx="131" cy="168" r="6" fill="#34d399"/>
+    <text x="165" y="173" fill="#cbd5e1" font-family="Consolas,Menlo,monospace" font-size="13">oc-pilot check preflight --staged</text>
+    <text x="92" y="225" fill="#fb7185" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="700">FAIL  secrets    1 critical finding</text>
+    <text x="365" y="225" fill="#cbd5e1" font-family="Consolas,Menlo,monospace" font-size="14">src/config.ts:18 — API key [REDACTED]</text>
+    <text x="92" y="270" fill="#fb7185" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="700">FAIL  sast       1 high finding</text>
+    <text x="365" y="270" fill="#cbd5e1" font-family="Consolas,Menlo,monospace" font-size="14">src/routes.ts:42 — command injection</text>
+    <text x="92" y="315" fill="#fbbf24" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="700">WARN  authz      ownership check needs review</text>
+    <text x="92" y="360" fill="#fb7185" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="700">FAIL  tests      weakened assertion in changed file</text>
+    <text x="92" y="405" fill="#34d399" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="700">OK    injection  no high findings in inspected diff</text>
+    <text x="92" y="440" fill="#fda4af" font-family="Consolas,Menlo,monospace" font-size="13">Preflight failed: review findings before committing.</text>
+  </g>
+  <text x="64" y="493" fill="#94a3b8" font-family="Segoe UI,Arial,sans-serif" font-size="13">Illustrative only. Synthetic paths and findings; not a real scan or benchmark.</text>
+</svg>

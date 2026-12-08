@@ -1,59 +1,152 @@
-# oc-pilot: a quality gate for AI-generated code
+# oc-pilot
+
+## Put an evidence-based gate in front of AI-written code
+
+AI agents can write code quickly. They can also remove an assertion, leak a secret, widen a dependency, or leave a diff nobody has reviewed closely.
+
+`oc-pilot` is a local CLI and MCP server for checking those changes before they reach a commit or pull request. It scans the diff, runs deterministic quality and security checks, records what happened, and shows where human review is still needed.
+
+[![npm](https://img.shields.io/npm/v/oc-pilot?label=npm)](https://www.npmjs.com/package/oc-pilot)
+[![CI](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [Русский](README.ru.md) · [Command reference](docs/reference.md) · [Integrations](docs/integrations.md) · [Changelog](CHANGELOG.md)
 
-oc-pilot is a local CLI and MCP server that acts as an immune system for code written by AI agents. Run it before a commit or PR to catch leaked secrets, weakened tests, risky dependency changes, and other problems in the diff. Use the report to decide what to fix and what still needs human review.
+![The oc-pilot review loop: inspect a diff, run local checks, review evidence, then make the human shipping decision.](assets/README-flow.svg)
 
-The CLI runs on Node.js 22+ with zero runtime dependencies. Use Git for repository checks. The standard preflight checks do not need a model, a provider account, or network access once the package is installed.
+## Why teams use it
 
-## Quick start
+The useful unit of review is the change, not the entire repository. `oc-pilot` keeps the gate close to the diff and gives an agent a controlled way to inspect it.
 
-From your project directory, run:
+- **Catch risky changes early.** Scan for secrets, weakened tests, SAST findings, risky dependency changes, authorization issues, and boundary violations.
+- **Keep routine checks local.** The standard preflight is offline after installation. It does not require a model, provider account, or network access.
+- **Make agent work inspectable.** Flight Recorder keeps a hash-chained session with commands, notes, checkpoints, replayable worktrees, and exportable bundles.
+- **Turn “it worked here” into recorded evidence.** Receipts can include test and preflight results, commit and worktree state, diff information, and optional Ed25519 signatures.
+- **Give agents a safety-aware interface.** Connect an MCP client in read-only mode, start with a compact tool profile, and opt into write permissions deliberately.
+
+The project is designed to answer **what was checked and what remains uncertain**. A passing check, a model verdict, or a valid signature does not prove production correctness.
+
+## Start in under a minute
+
+From the root of a Git repository:
 
 ```sh
-npx oc-pilot
+npx oc-pilot@0.176.8
 ```
 
-This shows the **AI Hygiene Score**, up to three issues, and one suggested next command. The quick check examines tracked changes relative to `HEAD` (only staged changes before the first commit) without invoking a model or running tests. An empty or oversized diff does not get a score. Use `npx oc-pilot --help` for the command overview or `npx oc-pilot demo` for a walkthrough. To run the pre-commit checks:
+The quick check reports an **AI Hygiene Score**, up to three issues, and one suggested next command. It examines tracked changes relative to `HEAD`; before the first commit it examines staged changes. It does not invoke a model or run tests. An empty or oversized diff receives no score.
+
+For the pre-commit gate, stage exactly what you intend to commit:
 
 ```sh
-npx oc-pilot check preflight --staged
+git add -A
+npx oc-pilot@0.176.8 check preflight --staged
 ```
 
-Stage the files you intend to commit first. If nothing is staged, a staged check tells you nothing about your unstaged work. Use `--unstaged` for unstaged tracked changes, or `--base main` to review a committed branch against its base (substitute your branch name).
+You will see which checks passed and which need attention. Fix the underlying issue, then run the gate again. For example, restore a weakened assertion instead of silencing the finding.
 
-The gate reports which checks passed or need attention. If it flags a change, fix the underlying issue and run the same command again. For example, restore a weakened assertion rather than silencing the check. Keep running your project's usual tests; preflight's test inspection is not a replacement for executing the suite.
+Useful alternatives:
 
-## Main commands
+```sh
+# Inspect tracked, unstaged changes
+npx oc-pilot@0.176.8 check preflight --unstaged
 
-Use `npx oc-pilot` in place of `oc-pilot` if you have not installed the binary. These examples use the grouped CLI; in a source checkout, build with `npm ci` and `npm run build`, then use `node dist/cli.js` instead.
+# Review a committed branch against its base
+npx oc-pilot@0.176.8 check preflight --base main
 
-| Command | When to use it |
+# See the built-in walkthrough in a throwaway repository
+npx oc-pilot@0.176.8 demo
+```
+
+`--staged` only sees staged files. Preflight is a gate around your workflow, not a replacement for the project's own test suite.
+
+## Security checks you can inspect
+
+The security checks are backed by deterministic tests in the repository. The examples below are **synthetic test cases**, not a claim that a real project was scanned or that every vulnerability can be found.
+
+| Check | Example covered by tests | What the test asserts |
+| --- | --- | --- |
+| Secret scanning | Added AWS/OpenAI-style keys and a private-key block | Findings include locations; rendered output redacts the credential values. |
+| Test integrity | A changed test with a weakened assertion or skipped check | Preflight reports the weakness as a failure. |
+| Static analysis | A high-severity command-injection pattern | The configured high-severity finding fails the gate. |
+| Authorization | An IDOR-style route without an ownership check | A high-severity authz finding fails the gate; authenticated ownership checks are tested separately. |
+| Prompt-injection hygiene | Instruction-override phrasing, role-hijack text, base64 blobs and invisible Unicode | Scanner tests assert the expected finding and line; a high-severity preflight finding fails the gate. |
+| Evidence integrity | A modified hash-chained Flight Recorder event | Verification detects the tampering and returns an invalid result. |
+
+![Illustrative oc-pilot security preflight output with synthetic, redacted findings. This is not a real scan.](assets/README-security.svg)
+
+Run the gate locally against the changes you intend to commit:
+
+```sh
+git add -A
+npx oc-pilot@0.176.8 check preflight --staged
+```
+
+Example test names in the source include `scanDiff detects added secrets with correct line numbers` (`src/core/secrets.test.ts`), `flags a strict matcher replaced by an existence check` (`src/core/test-weakening.test.ts`), `SAST findings fail only above the configured gate` and `authz findings fail only above the configured gate` (`src/core/preflight.test.ts`), and `verifyFlightEvents detects a modified event` (`src/core/flight.test.ts`). The complete suite and its environment-specific skips are reported by CI; the rows above describe test coverage, not measured detection rates.
+
+## A practical agent workflow
+
+Use the same loop whether the change comes from a human or an AI agent:
+
+```text
+1. Define the intended change
+2. Let the agent work in a trusted checkout
+3. Inspect the diff
+4. Run oc-pilot preflight
+5. Run the project's tests
+6. Review model suggestions and proposed patches
+7. Record a receipt when the evidence needs to travel
+8. Commit only after the result is understood
+```
+
+For a model-backed patch, preview before applying:
+
+```sh
+npx oc-pilot fix patch --staged
+```
+
+The command proposes a patch without applying it. Review the patch, then opt into application only when you understand the change.
+
+## What is inside the gate?
+
+The grouped CLI keeps common checks discoverable. Pin `0.176.8` in these examples; use the version your team has reviewed when adopting a newer release.
+
+| Command | Use it for |
 | --- | --- |
-| `oc-pilot check preflight --staged` | Run the offline gate on what you are about to commit. |
-| `oc-pilot fix patch --staged` | Ask a configured model to propose a patch without applying it. |
-| `oc-pilot security scan --staged` | Look for exposed secrets in staged changes. |
-| `oc-pilot test guard --staged` | Look for removed or weakened test checks. |
+| `oc-pilot check preflight --staged` | Run the offline gate on the staged diff. |
+| `oc-pilot security scan --staged` | Look for exposed secrets. |
+| `oc-pilot test guard --staged` | Find removed or weakened test checks. |
 | `oc-pilot arch boundaries` | Check module boundaries against project rules. |
-| `oc-pilot chaos butterfly --command "npm test"` | Run your own tests with local fault injection. |
+| `oc-pilot chaos butterfly --command "npm test"` | Run a command with local fault injection. |
+| `oc-pilot fix patch --staged` | Ask a configured model to propose a patch. |
 | `oc-pilot mcp serve --read-only` | Start the local MCP server for an agent. |
 
-Run `oc-pilot help check preflight` to see flags, `oc-pilot lab --help` for specialized workflows, or `oc-pilot help all` for the legacy command list. Existing top-level aliases still work. See the [command reference](docs/reference.md) for options and examples.
+The repository also includes workflows for Intent, receipts, Flight Recorder, mutation and fuzz checks, vaccines, Warden policies, dependency and ecosystem checks, test-failure analysis, and more.
 
-## Connect an MCP client
+Browse all flags and examples in the [command reference](docs/reference.md):
 
-These examples run the same stdio server in read-only mode. Replace `/absolute/path/to/project` with the repository path. In Windows JSON configuration, forward slashes work in absolute paths such as `C:/work/project`. If your client cannot launch `npx` directly on Windows, use a built checkout and launch `node` with the absolute path to `dist/mcp.js`, followed by the server flags.
+```sh
+npx oc-pilot@0.176.8 --help
+npx oc-pilot@0.176.8 help check preflight
+npx oc-pilot@0.176.8 lab --help
+```
+
+## Connect your coding agent with MCP
+
+`oc-pilot-mcp` exposes the same local controls to MCP-compatible clients over stdio. Start read-only and pass the repository explicitly.
+
+The compact profile advertises six tools: `check`, `review`, `scan`, `test_guard`, `boundaries`, and `flight_prove`. Use `--mcp-profile=full` when an integration needs more of the catalog. The profile changes the advertised tools, not write permissions.
 
 ### Cursor
 
-Merge this server into your project's `.cursor/mcp.json`, preserving any existing entries:
+Merge this entry into your project's `.cursor/mcp.json`, preserving existing servers:
 
 ```json
 {
   "mcpServers": {
     "oc-pilot": {
       "command": "npx",
-      "args": ["-y", "oc-pilot", "mcp", "--read-only", "--cwd", "/absolute/path/to/project"]
+      "args": ["-y", "oc-pilot@0.176.8", "mcp", "--read-only", "--cwd", "/absolute/path/to/project"]
     }
   }
 }
@@ -61,16 +154,16 @@ Merge this server into your project's `.cursor/mcp.json`, preserving any existin
 
 ### Claude Code
 
-From the repository, register the server and verify that Claude Code can see it:
+From the repository:
 
 ```sh
-claude mcp add oc-pilot -- npx -y oc-pilot mcp --read-only --cwd .
+claude mcp add oc-pilot -- npx -y oc-pilot@0.176.8 mcp --read-only --cwd .
 claude mcp list
 ```
 
-### OpenCode
+### OpenCode V2
 
-In OpenCode V2, merge this entry into your project's `opencode.jsonc`, then check the connection with `opencode mcp list`:
+Merge this into the project's `opencode.jsonc`, then verify it with `opencode mcp list`:
 
 ```json
 {
@@ -79,19 +172,106 @@ In OpenCode V2, merge this entry into your project's `opencode.jsonc`, then chec
     "servers": {
       "oc-pilot": {
         "type": "local",
-        "command": ["npx", "-y", "oc-pilot", "mcp", "--read-only", "--cwd", "."]
+        "command": ["npx", "-y", "oc-pilot@0.176.8", "mcp", "--read-only", "--cwd", "."]
       }
     }
   }
 }
 ```
 
-Start by asking your agent to run `check` on staged changes and summarize the verdict. The compact profile advertises six tools: `check`, `review`, `scan`, `test_guard`, `boundaries`, and `flight_prove`. If an existing integration needs another tool, append `--mcp-profile=full` to the server arguments. This changes the catalog, not write permissions. The [integration guide](docs/integrations.md) covers other clients, HTTP, engines, and CI.
+Ask the agent to run `check` on staged changes and summarize the result. More clients, HTTP transport, engines, profiles, and CI setup are covered in the [integration guide](docs/integrations.md).
 
-## Local checks, models, and CI
+## Receipts and Flight Recorder
 
-- Use the offline gate if code must stay local. Model-backed review and patch generation use your configured engine; review its data handling before using it on private code.
-- Preview a proposed patch before opting in to `--apply`. Run commands that execute project tests only in a checkout you trust.
-- Once the gate works locally, pin the version you tested in CI. Use an explicit base ref for PR checks and fetch enough Git history to resolve it. See the [CI examples](docs/integrations.md#ci-gate).
+When a change needs more than a terminal line, preserve the evidence.
 
-[Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+### Receipts
+
+Receipts can record the commit, diff, tests, preflight results, worktree state, and evidence completeness. Optional Ed25519 signing adds an authenticity check; it does not turn the recorded checks into a guarantee about external systems.
+
+```sh
+npx oc-pilot@0.176.8 receipt --staged
+npx oc-pilot@0.176.8 receipt --verify
+```
+
+### Flight Recorder
+
+Flight Recorder captures a local agent session as a hash-chained journal. It can record commands and notes, create full-worktree checkpoints without moving `HEAD`, replay a checkpoint in a shadow worktree, compare or bisect checkpoints, export a redacted bundle, and verify the exported evidence.
+
+```sh
+npx oc-pilot@0.176.8 flight start --name "review agent change"
+npx oc-pilot@0.176.8 flight checkpoint --label before-fix
+npx oc-pilot@0.176.8 flight exec -- npm test
+npx oc-pilot@0.176.8 flight checkpoint --label after-fix
+npx oc-pilot@0.176.8 flight end
+npx oc-pilot@0.176.8 flight export
+```
+
+The recorder reports the history it captured. It cannot observe every external agent or prove that a passing local command represents production behavior.
+
+## Install and use in a repository
+
+For a repeatable team or CI setup, pin the version you tested:
+
+```sh
+npm install --save-dev oc-pilot@0.176.8
+npx oc-pilot check preflight --staged
+```
+
+The package requires Node.js 22 or newer and has zero runtime dependencies. Git is required for repository-aware checks. After installation, standard preflight checks can run without a model or network.
+
+For a CI gate, fetch enough Git history to resolve the base ref and use an explicit base. See the [CI gate example](docs/integrations.md#ci-gate).
+
+## Safety and data boundaries
+
+- Standard preflight is local and offline after installation.
+- Model-backed review and patch generation use your configured engine. Check that engine's data handling before using it on private code.
+- The MCP examples use `--read-only`. Write-capable workflows require explicit permissions and should be enabled only when your agent and checkout are trusted.
+- Review generated patches before using `--apply`.
+- Commands that execute project tests or other project code run with the permissions of the current user. Use a trusted checkout.
+- Empty or oversized diffs do not receive a Hygiene Score; they are not silently treated as clean.
+
+## What it does not claim
+
+`oc-pilot` is an evidence and review layer around agent-driven development. It does not claim:
+
+- that a green test suite proves production correctness;
+- that a model verdict is an independent proof;
+- that a receipt signature proves the recorded work was correct;
+- universal black-box capture across every agent or provider;
+- a complete repository or environment digital twin;
+- a calibrated public trust score.
+
+These boundaries are part of the product. A useful control plane makes uncertainty visible instead of hiding it behind one score.
+
+## FAQ
+
+### Does preflight need an API key?
+
+No. Standard preflight is deterministic and runs locally after installation. Model-backed review or patch generation uses the engine you configure.
+
+### Does the quick check run my test suite?
+
+No. The quick check inspects the diff and reports the Hygiene Score. Run your normal project tests separately. Preflight may inspect test changes, but that is not the same as executing the tests.
+
+### Does a passing gate mean the change is safe to ship?
+
+It means the configured checks passed for the inspected inputs. It does not prove the code is correct in production or cover behavior outside those checks.
+
+### Can an MCP agent modify files?
+
+Start with `--read-only`. Write-capable tools are controlled separately by explicit server permissions; choosing the full tool profile alone does not grant write access.
+
+## Project links
+
+- [Russian README](README.ru.md)
+- [Command reference](docs/reference.md)
+- [Integration guide](docs/integrations.md)
+- [Changelog](CHANGELOG.md)
+- [Security policy](SECURITY.md)
+- [Contributing](CONTRIBUTING.md)
+- [MIT license](LICENSE)
+
+## Follow the development
+
+Development notes and other related projects are shared at [t.me/kurilka_dev](https://t.me/kurilka_dev). Follow along for build updates and experiments; product claims and release status should still be verified against this repository and its release history.
