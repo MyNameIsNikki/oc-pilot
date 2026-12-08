@@ -47,6 +47,15 @@ export function appendFlightEvent(
   payload: Record<string, unknown>,
 ): FlightEvent {
   const events = readFlightEvents(dir);
+  if (events.length > 0) {
+    const verification = verifyFlightEvents(events);
+    if (!verification.valid) {
+      throw new PilotError(`Журнал полёта повреждён; событие «${kind}» не добавлено.`, {
+        hint: `Сначала разберите повреждение. Ошибки проверки: ${verification.errors.slice(0, 3).join(" ")}`,
+        exitCode: 2,
+      });
+    }
+  }
   const last = events.at(-1);
   const base = {
     seq: (last?.seq ?? 0) + 1,
@@ -64,17 +73,28 @@ export function verifyFlightEvents(events: FlightEvent[]): FlightVerifyResult {
   const errors: string[] = [];
   let previous = "genesis";
   for (const [index, event] of events.entries()) {
+    if (typeof event !== "object" || event === null || Array.isArray(event)) {
+      errors.push(`Событие ${index + 1}: неверная структура.`);
+      previous = "invalid";
+      continue;
+    }
     if (event.seq !== index + 1) {
       errors.push(`Событие ${index + 1}: ожидался seq ${index + 1}, получен ${event.seq}.`);
     }
     if (event.prev !== previous) {
       errors.push(`Событие ${index + 1}: разорвана цепочка prev.`);
     }
-    const { hash, ...rest } = event;
-    if (flightEventHash(rest) !== hash) {
+    let hashMatches = false;
+    try {
+      const { hash, ...rest } = event;
+      hashMatches = flightEventHash(rest) === hash;
+    } catch {
+      // Malformed runtime values should report tampering, not escape verification.
+    }
+    if (!hashMatches) {
       errors.push(`Событие ${index + 1}: хеш не совпадает.`);
     }
-    previous = event.hash;
+    previous = typeof event.hash === "string" ? event.hash : "invalid";
   }
   if (events.length === 0) errors.push("Журнал пуст.");
   return { valid: errors.length === 0, events: events.length, errors };

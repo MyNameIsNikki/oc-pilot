@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.177.0
+
+- Harden Flight Recorder integrity: malformed events poison the chain, and writes or finalization refuse to extend a tampered active journal.
+- Align bilingual documentation and security guidance with the published release, MIT licensing, data boundaries, and inspectable security tests.
+- Full test suite: 1007 passed, 5 platform-specific skips; version 0.177.0.
+
 ## 0.176.9
 
 - Validate Flight event payload fields by event kind when present while preserving optional legacy payload fields.

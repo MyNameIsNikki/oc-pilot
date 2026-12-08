@@ -31,8 +31,10 @@ The project is designed to answer **what was checked and what remains uncertain*
 From the root of a Git repository:
 
 ```sh
-npx oc-pilot@0.176.8
+npx oc-pilot@0.177.0
 ```
+
+The examples below use `0.177.0`, the current release. Pin the version your team has reviewed when adopting a newer release.
 
 The quick check reports an **AI Hygiene Score**, up to three issues, and one suggested next command. It examines tracked changes relative to `HEAD`; before the first commit it examines staged changes. It does not invoke a model or run tests. An empty or oversized diff receives no score.
 
@@ -40,7 +42,7 @@ For the pre-commit gate, stage exactly what you intend to commit:
 
 ```sh
 git add -A
-npx oc-pilot@0.176.8 check preflight --staged
+npx oc-pilot@0.177.0 check preflight --staged
 ```
 
 You will see which checks passed and which need attention. Fix the underlying issue, then run the gate again. For example, restore a weakened assertion instead of silencing the finding.
@@ -49,40 +51,33 @@ Useful alternatives:
 
 ```sh
 # Inspect tracked, unstaged changes
-npx oc-pilot@0.176.8 check preflight --unstaged
+npx oc-pilot@0.177.0 check preflight --unstaged
 
 # Review a committed branch against its base
-npx oc-pilot@0.176.8 check preflight --base main
+npx oc-pilot@0.177.0 check preflight --base main
 
 # See the built-in walkthrough in a throwaway repository
-npx oc-pilot@0.176.8 demo
+npx oc-pilot@0.177.0 demo
 ```
 
 `--staged` only sees staged files. Preflight is a gate around your workflow, not a replacement for the project's own test suite.
 
 ## Security checks you can inspect
 
-The security checks are backed by deterministic tests in the repository. The examples below are **synthetic test cases**, not a claim that a real project was scanned or that every vulnerability can be found.
+The repository includes deterministic tests for the security checks. These are synthetic cases, not a real scan or a detection-rate benchmark.
 
-| Check | Example covered by tests | What the test asserts |
+| Area | Tested scenario | Assertion |
 | --- | --- | --- |
-| Secret scanning | Added AWS/OpenAI-style keys and a private-key block | Findings include locations; rendered output redacts the credential values. |
-| Test integrity | A changed test with a weakened assertion or skipped check | Preflight reports the weakness as a failure. |
-| Static analysis | A high-severity command-injection pattern | The configured high-severity finding fails the gate. |
-| Authorization | An IDOR-style route without an ownership check | A high-severity authz finding fails the gate; authenticated ownership checks are tested separately. |
-| Prompt-injection hygiene | Instruction-override phrasing, role-hijack text, base64 blobs and invisible Unicode | Scanner tests assert the expected finding and line; a high-severity preflight finding fails the gate. |
-| Evidence integrity | A modified hash-chained Flight Recorder event | Verification detects the tampering and returns an invalid result. |
+| Secrets | AWS/OpenAI-style keys and private-key blocks | Findings include locations and redact credential values from rendered output. |
+| Test integrity | Weakened matchers, removed assertions, skipped checks | Changed test weaknesses are reported; configured preflight gates can fail. |
+| SAST | High-severity command injection | Findings above the configured severity threshold fail the gate. |
+| Authorization | IDOR route without an ownership check | High-severity authz findings fail; valid ownership checks are covered. |
+| Prompt injection | Instruction override, role hijack, invisible Unicode and base64 | Scanner tests check expected patterns; high findings fail preflight. |
+| Evidence integrity | Modified Flight Recorder event | Hash-chain verification reports tampered events as invalid. |
 
-![Illustrative oc-pilot security preflight output with synthetic, redacted findings. This is not a real scan.](assets/README-security.svg)
+![Illustrative security preflight output with synthetic, redacted findings. This is not a real scan.](assets/README-security.svg)
 
-Run the gate locally against the changes you intend to commit:
-
-```sh
-git add -A
-npx oc-pilot@0.176.8 check preflight --staged
-```
-
-Example test names in the source include `scanDiff detects added secrets with correct line numbers` (`src/core/secrets.test.ts`), `flags a strict matcher replaced by an existence check` (`src/core/test-weakening.test.ts`), `SAST findings fail only above the configured gate` and `authz findings fail only above the configured gate` (`src/core/preflight.test.ts`), and `verifyFlightEvents detects a modified event` (`src/core/flight.test.ts`). The complete suite and its environment-specific skips are reported by CI; the rows above describe test coverage, not measured detection rates.
+Source tests include `scanDiff detects added secrets with correct line numbers` (`src/core/secrets.test.ts`), `flags a strict matcher replaced by an existence check` (`src/core/test-weakening.test.ts`), `SAST findings fail only above the configured gate` and `authz findings fail only above the configured gate` (`src/core/preflight.test.ts`), and `verifyFlightEvents detects a modified event` (`src/core/flight.test.ts`). Coverage does not establish detection rates or guarantee that every vulnerability will be found.
 
 ## A practical agent workflow
 
@@ -109,7 +104,7 @@ The command proposes a patch without applying it. Review the patch, then opt int
 
 ## What is inside the gate?
 
-The grouped CLI keeps common checks discoverable. Pin `0.176.8` in these examples; use the version your team has reviewed when adopting a newer release.
+The grouped CLI keeps common checks discoverable. Pin `0.177.0` in these examples; use the version your team has reviewed when adopting a newer release.
 
 | Command | Use it for |
 | --- | --- |
@@ -126,9 +121,9 @@ The repository also includes workflows for Intent, receipts, Flight Recorder, mu
 Browse all flags and examples in the [command reference](docs/reference.md):
 
 ```sh
-npx oc-pilot@0.176.8 --help
-npx oc-pilot@0.176.8 help check preflight
-npx oc-pilot@0.176.8 lab --help
+npx oc-pilot@0.177.0 --help
+npx oc-pilot@0.177.0 help check preflight
+npx oc-pilot@0.177.0 lab --help
 ```
 
 ## Connect your coding agent with MCP
@@ -146,7 +141,7 @@ Merge this entry into your project's `.cursor/mcp.json`, preserving existing ser
   "mcpServers": {
     "oc-pilot": {
       "command": "npx",
-      "args": ["-y", "oc-pilot@0.176.8", "mcp", "--read-only", "--cwd", "/absolute/path/to/project"]
+      "args": ["-y", "oc-pilot@0.177.0", "mcp", "--read-only", "--cwd", "/absolute/path/to/project"]
     }
   }
 }
@@ -157,7 +152,7 @@ Merge this entry into your project's `.cursor/mcp.json`, preserving existing ser
 From the repository:
 
 ```sh
-claude mcp add oc-pilot -- npx -y oc-pilot@0.176.8 mcp --read-only --cwd .
+claude mcp add oc-pilot -- npx -y oc-pilot@0.177.0 mcp --read-only --cwd .
 claude mcp list
 ```
 
@@ -172,7 +167,7 @@ Merge this into the project's `opencode.jsonc`, then verify it with `opencode mc
     "servers": {
       "oc-pilot": {
         "type": "local",
-        "command": ["npx", "-y", "oc-pilot@0.176.8", "mcp", "--read-only", "--cwd", "."]
+        "command": ["npx", "-y", "oc-pilot@0.177.0", "mcp", "--read-only", "--cwd", "."]
       }
     }
   }
@@ -190,8 +185,8 @@ When a change needs more than a terminal line, preserve the evidence.
 Receipts can record the commit, diff, tests, preflight results, worktree state, and evidence completeness. Optional Ed25519 signing adds an authenticity check; it does not turn the recorded checks into a guarantee about external systems.
 
 ```sh
-npx oc-pilot@0.176.8 receipt --staged
-npx oc-pilot@0.176.8 receipt --verify
+npx oc-pilot@0.177.0 receipt --staged
+npx oc-pilot@0.177.0 receipt --verify
 ```
 
 ### Flight Recorder
@@ -199,12 +194,12 @@ npx oc-pilot@0.176.8 receipt --verify
 Flight Recorder captures a local agent session as a hash-chained journal. It can record commands and notes, create full-worktree checkpoints without moving `HEAD`, replay a checkpoint in a shadow worktree, compare or bisect checkpoints, export a redacted bundle, and verify the exported evidence.
 
 ```sh
-npx oc-pilot@0.176.8 flight start --name "review agent change"
-npx oc-pilot@0.176.8 flight checkpoint --label before-fix
-npx oc-pilot@0.176.8 flight exec -- npm test
-npx oc-pilot@0.176.8 flight checkpoint --label after-fix
-npx oc-pilot@0.176.8 flight end
-npx oc-pilot@0.176.8 flight export
+npx oc-pilot@0.177.0 flight start --name "review agent change"
+npx oc-pilot@0.177.0 flight checkpoint --label before-fix
+npx oc-pilot@0.177.0 flight exec -- npm test
+npx oc-pilot@0.177.0 flight checkpoint --label after-fix
+npx oc-pilot@0.177.0 flight end
+npx oc-pilot@0.177.0 flight export
 ```
 
 The recorder reports the history it captured. It cannot observe every external agent or prove that a passing local command represents production behavior.
@@ -214,11 +209,11 @@ The recorder reports the history it captured. It cannot observe every external a
 For a repeatable team or CI setup, pin the version you tested:
 
 ```sh
-npm install --save-dev oc-pilot@0.176.8
+npm install --save-dev oc-pilot@0.177.0
 npx oc-pilot check preflight --staged
 ```
 
-The package requires Node.js 22 or newer and has zero runtime dependencies. Git is required for repository-aware checks. After installation, standard preflight checks can run without a model or network.
+The package requires Node.js 22 or newer and has zero runtime dependencies. Git is required for repository-aware checks. After installation, standard preflight checks can run without a model or network. Secret scanning is best-effort and can miss credentials; do not use it as the only control. MCP is single-tenant and is not a sandbox; do not share an instance across untrusted users or repositories.
 
 For a CI gate, fetch enough Git history to resolve the base ref and use an explicit base. See the [CI gate example](docs/integrations.md#ci-gate).
 
@@ -271,6 +266,8 @@ Start with `--read-only`. Write-capable tools are controlled separately by expli
 - [Security policy](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
 - [MIT license](LICENSE)
+
+The repository is licensed under MIT, and `package.json` declares SPDX identifier `MIT`. The full license text in [`LICENSE`](LICENSE) controls reuse and redistribution.
 
 ## Follow the development
 

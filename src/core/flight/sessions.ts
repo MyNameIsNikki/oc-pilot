@@ -122,6 +122,15 @@ export interface FlightNoteResult {
   note: string;
 }
 
+function requireValidFlightChain(session: FlightSession, action: string): void {
+  const verification = verifyFlightEvents(session.events);
+  if (verification.valid) return;
+  throw new PilotError(`Журнал полёта ${session.meta.id} повреждён; действие «${action}» отменено.`, {
+    hint: `Исправьте или сохраните повреждённый журнал отдельно, затем повторите ${action}. Ошибки проверки: ${verification.errors.slice(0, 3).join(" ")}`,
+    exitCode: 2,
+  });
+}
+
 export function addFlightNote(cwd: string, text: string): FlightNoteResult {
   const note = text.trim();
   if (note.length === 0) {
@@ -131,12 +140,14 @@ export function addFlightNote(cwd: string, text: string): FlightNoteResult {
     });
   }
   const session = requireActiveFlight(cwd);
+  requireValidFlightChain(session, "добавление заметки");
   const event = appendFlightEvent(session.dir, "note", { text: note });
   return { id: session.meta.id, seq: event.seq, note };
 }
 
 export function endFlight(cwd: string): { meta: FlightMeta; events: FlightEvent[]; summary: Record<string, unknown> } {
   const session = requireActiveFlight(cwd);
+  requireValidFlightChain(session, "завершение полёта");
   const checkpoints = session.events.filter((event) => event.kind === "file.checkpoint").length;
   const commands = session.events.filter((event) => event.kind === "command.start").length;
   const summary = {

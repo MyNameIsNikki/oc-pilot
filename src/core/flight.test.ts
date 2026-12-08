@@ -42,6 +42,7 @@ import {
   replayFlight,
   restoreFlight,
   type FlightStats,
+  type FlightEvent,
   showFlight,
   signFlightBundle,
   startFlight,
@@ -132,6 +133,64 @@ test("verifyFlightEvents detects a modified event", () => {
     writeFileSync(file, `${tampered.map((event) => JSON.stringify(event)).join("\n")}\n`, "utf8");
     const shown = showFlight(dir, session.meta.id);
     assert.equal(shown.verification.valid, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("verifyFlightEvents reports malformed event structures instead of throwing", () => {
+  const result = verifyFlightEvents([null as unknown as FlightEvent]);
+  assert.equal(result.valid, false);
+  assert.equal(result.events, 1);
+  assert.ok(result.errors.some((error) => error.includes("неверная структура")));
+});
+
+test("verifyFlightEvents does not trust a valid hash after a malformed event", () => {
+  const dir = makeRepo();
+  try {
+    const session = startFlight(dir, "malformed chain");
+    appendFlightEvent(session.dir, "gate.result", { gate: "tests", status: "pass" });
+    const validEvents = readFlightEvents(session.dir);
+    const malformedThenTail = [null, validEvents[0]] as unknown as FlightEvent[];
+
+    const result = verifyFlightEvents(malformedThenTail);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.some((error) => error.includes("неверная структура")));
+    assert.ok(result.errors.some((error) => error.includes("разорвана цепочка")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("addFlightNote refuses to extend a tampered active journal", () => {
+  const dir = makeRepo();
+  try {
+    const session = startFlight(dir, "tampered active");
+    appendFlightEvent(session.dir, "gate.result", { gate: "tests", status: "pass" });
+    const events = readFlightEvents(session.dir);
+    const changed = structuredClone(events);
+    changed[0]!.payload.name = "forged";
+    writeFileSync(join(session.dir, "events.jsonl"), `${changed.map((event) => JSON.stringify(event)).join("\n")}\n`, "utf8");
+
+    assert.throws(() => addFlightNote(dir, "append evidence"), /журнал.*повреждён/i);
+    assert.equal(readFlightEvents(session.dir).length, events.length);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("endFlight refuses to finalize a tampered active journal", () => {
+  const dir = makeRepo();
+  try {
+    const session = startFlight(dir, "tampered active");
+    const events = readFlightEvents(session.dir);
+    const changed = structuredClone(events);
+    changed[0]!.payload.name = "forged";
+    writeFileSync(join(session.dir, "events.jsonl"), `${changed.map((event) => JSON.stringify(event)).join("\n")}\n`, "utf8");
+
+    assert.throws(() => endFlight(dir), /журнал.*повреждён/i);
+    assert.ok(activeFlight(dir), "the active pointer must remain available for recovery");
+    assert.equal(readFlightEvents(session.dir).length, events.length);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
