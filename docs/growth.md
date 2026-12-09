@@ -1,128 +1,187 @@
-# Growth playbook
+# oc-pilot: продвижение через демонстрацию доказуемого поведения
 
-How to take `oc-pilot` from "few npm downloads" to a tool developers recognise.
+Этот документ — рабочий план позиционирования и распространения. Это гипотезы для проверки, а не сведения о существующих клиентах, конверсии или эффекте продукта. На 2026-12-09 npm latest — `0.178.0`; сверяйте версию перед каждой публикацией.
 
-## Positioning
+## Цель и фокус
 
-One sentence, repeated everywhere:
+**Цель первых 30 дней:** добиться не менее 10 успешных повторов публичного demo-сценария и собрать минимум 5 подробных отзывов от разработчиков, использующих coding agents. Это целевые показатели кампании, а не текущие результаты.
 
-> oc-pilot is the flight recorder and proof layer for coding agents: it records what an agent did, and proves whether a claimed fix actually fixes anything.
+**Не цель:** максимизировать сырые скачивания npm, звёзды GitHub или громкие заявления о «безопасности AI-кода».
 
-Supporting line for README and npm:
+**Основной CTA:** установите `oc-pilot`, запишите сессию агента, запустите одну проверку на базе, checkpoint и текущем рабочем дереве, поделитесь выводом и сценарием.
 
-> Local, zero-dependency CLI for OpenCode, Claude Code, Codex, Cursor and Gemini CLI.
+## Позиционирование
 
-Avoid "AI code review" as the headline: the category is crowded and undifferentiated.
+### Категория
 
-## Audiences
+Локальный CLI и MCP-инструменты для проверки изменений coding agents. Flight Recorder сохраняет выбранные события и контрольные точки; `flight prove` повторяет команду на базе, сохранённых checkpoint и текущем рабочем дереве.
 
-1. **Agent users** who ship code they did not fully read. They want proof, not more lint.
-2. **Agent builders** who need a verifier and an MCP server in their loop.
-3. **Teams** that must audit agent changes (security, compliance, postmortems).
+### Основное сообщение
 
-## Channels, ranked by expected return
+> Агент сказал «исправлено». Проверьте ту же команду на базе и в рабочем дереве.
 
-### 1. Agent and MCP registries (highest return)
+Английская версия:
 
-Being listed where agents look for tools beats any single post.
+> Your coding agent says “fixed.” Check the same command on the base and working tree.
 
-- OpenCode plugins and skills registry.
-- Claude Code plugin and MCP marketplaces.
-- Cursor MCP directory.
-- Codex and Gemini CLI extension lists.
-- `modelcontextprotocol/servers` community list.
-- `punkpeye/awesome-mcp-servers`.
+### Короткое описание
 
-Deliverable per registry: name, one-line description, install command, tool list, link to `docs/integrations.md`.
+> `oc-pilot` records selected events and checkpoints from a local coding-agent session, then reruns a chosen check across its base, checkpoints and current working tree. It reports whether that command moved from failing to passing.
 
-### 2. GitHub surface
+### Доказательная граница
 
-- Repository description: the positioning sentence.
-- Topics: `ai-agents`, `coding-agent`, `mcp`, `code-review`, `verification`, `flight-recorder`, `devtools`, `cli`, `typescript`, `llm`.
-- README first screen: what it is, one command, one recorded demo.
-- `llms.txt` at the root so assistants can describe the project correctly.
-- Pinned issue: "What oc-pilot is and is not".
+`proven` означает: выбранная команда завершилась неуспешно на базе, успешно на текущем рабочем дереве, и `flight prove` не обнаружил последующий failing checkpoint. Если команда проходит на базе, вердикт `rejected`; если проходит на промежуточном checkpoint, но падает в конце, `regressed`; если нигде не проходит — `unproven`. Это не доказывает причинность, полноту теста, отсутствие регрессий или безопасность production. В публичных текстах всегда называйте команду, сравниваемые деревья и ограничения.
 
-### 3. Awesome lists and directories
+## Для кого — сначала один сегмент
 
-`awesome-cli-apps`, `awesome-devtools`, `awesome-ai-agents`, `awesome-nodejs` (if criteria fit), `awesome-testing`, `awesome-static-analysis`, Product Hunt, AlternativeTo, SaaSHub, LibHunt.
+**Первичный сегмент-гипотеза:** разработчики, регулярно работающие с coding agents в Git-репозиториях и лично проверяющие результат агента.
 
-Rules: read the contribution guide, one PR per list, no marketing language.
+- **Ситуация:** агент сообщает о фиксе; пользователь не уверен, что проверка ловит исходный дефект, а не только недавно написанный happy path.
+- **Желаемый результат:** увидеть, что одна и та же команда падает на базе и проходит на текущем рабочем дереве; при необходимости изучить сохранённый путь.
+- **Триггер:** важное исправление, регрессионный баг или review большого agent-generated diff.
+- **Барьер:** нужно записать Flight Recorder-сессию и подготовить команду, которая действительно различает сломанное и исправное поведение.
 
-### 4. Communities
+**Вторичные сегменты, не смешивать с первым сообщением:**
 
-- Hacker News: Show HN with a recorded terminal demo, posted Tuesday to Thursday morning US time.
-- Reddit: r/ClaudeAI, r/ChatGPTCoding, r/LocalLLaMA (only if relevant), r/ExperiencedDevs (careful, no promotion tone).
-- Discord and Slack communities of OpenCode, Cursor, Claude Code.
-- Lobsters and dev.to for the technical write-up.
+1. Авторы agent/MCP-интеграций, которым нужны локальные инструменты проверки.
+2. Тимлиды и security-инженеры, которым нужны diff-level проверки и сохраняемые свидетельства.
 
-### 5. Content that gets cited
+Не обещать enterprise compliance или полную проверку безопасности: продукт этого не доказывает.
 
-- "We ran N agent PRs through a verifier: X% of 'fixes' did not reproduce the bug" — data post with the script and raw output.
-- Comparison pages: `oc-pilot vs <tool>` for review, test triage, flight recording.
-- How-to pages answering exact queries: "how to verify an AI agent fixed a bug", "how to record a coding agent session", "MCP server for code review".
-- Each page: one question in the title, a direct answer in the first paragraph, a command that reproduces it.
+## Демонстрация — главный маркетинговый актив
 
-### 6. Release cadence as content
+Снять 45–75 секунд реального терминала из чистого временного Git-репозитория. Показать весь воспроизводимый сценарий, не монтажировать вывод и не подменять его нарисованными результатами.
 
-- Public changelog page generated from `CHANGELOG.md`.
-- Automatic post per release to X, Bluesky, LinkedIn, Telegram.
-- Monthly digest: what shipped, what users asked for, what changed in the agent ecosystem.
+1. Минимальный баг с командой регрессионного теста, которая падает на исходном коммите.
+2. Установка `0.178.0`, затем `flight start` на исходном коммите, запуск failing-проверки и checkpoint базы.
+3. Исправление, внесённое человеком или агентом, checkpoint после изменения.
+4. Одна и та же проверка запускается на базе, checkpoint и текущем рабочем дереве.
+5. Показывается реальный `proven` с переходом fail → pass.
+6. Короткая оговорка: это свидетельство для конкретной команды и деревьев, а не доказательство корректности всего продукта.
 
-## Launch sequence
+Пример команд адаптировать под реальный сценарий. Test runner и зависимости должны работать также в detached worktrees, созданных из base/checkpoint. Установить npm-пакет и показать зафиксированное исходное состояние с существующим failing-тестом; команда `flight prove` только повторно запускает проверку и сама не создаёт регрессию/checkpoints:
 
-T-7 days:
+```sh
+npx oc-pilot@0.178.0 flight start --name "reproducible fix demo"
+npx oc-pilot@0.178.0 flight checkpoint --label before-fix
+# Apply the fix manually or with an agent; then capture the resulting checkpoint.
+npx oc-pilot@0.178.0 flight checkpoint --label after-fix
+npx oc-pilot@0.178.0 flight prove --claim "the regression is fixed" -- node --test test/regression.test.mjs
+npx oc-pilot@0.178.0 flight end
+```
 
-- English README first screen, demo recording, badges.
-- npm description and keywords final.
-- `llms.txt` and docs pages live.
-- Registry submissions prepared (one per registry).
+Для достоверного baseline сначала сделать исходный regression test частью чистого коммита, установить опубликованный пакет и запустить Flight Recorder, проверив, что `baseCommit` указывает на него. Запустить тест и зафиксировать его падение; внести фикс и создать checkpoint, затем выполнить `flight prove`. Оно сравнивает base, сохранённые checkpoint и текущее рабочее дерево; название checkpoint само по себе не гарантирует содержимое. Использовать минимальный сценарий без зависимости от непредставленных node_modules: команды выполняются в detached worktrees, где не обязаны быть установлены зависимости проекта. Перед публикацией проверить сценарий с чистого клона: baseline-команда действительно падает; текущая версия проходит; версия пакета, синтаксис и фактический вывод совпадают; репозиторий не содержит секретов. В README показать ссылку на запись и репозиторий demo-сценария.
 
-T-0:
+## Каналы по приоритету
 
-- Show HN post.
-- Reddit posts (staggered by a day).
-- X/Bluesky thread with the demo.
-- Product Hunt launch scheduled.
+### 1. README и GitHub
 
-T+1 to T+7:
+- В первом экране оставить одно сообщение, install-команду и ссылку на реальное видео/GIF после его создания.
+- Добавить `docs/demo.md` с prerequisites, точными командами, ожидаемым поведением и известными ограничениями.
+- Заполнить GitHub Topics только релевантными метками: `coding-agents`, `mcp`, `developer-tools`, `cli`, `testing`, `verification`.
+- Подготовить `llms.txt` только после согласования названий, поддерживаемых клиентов и границ доказательства.
 
-- Reply to every comment within a few hours.
-- Publish the data post.
-- Submit to awesome lists.
-- Follow up with communities that engaged.
+### 2. Каталоги MCP и coding agents
 
-## Metrics
+Сначала проверить актуальные правила и факт наличия принимающего каталога. Подать небольшие точные описания в каталоги, которые реально принимают инструменты такого типа: MCP community directory, OpenCode/Claude/Cursor каталоги, если доступны. Использовать одну нейтральную карточку: задача, поддерживаемый транспорт, read-only поведение по умолчанию, ограничение `flight prove`, ссылка на demo и документацию. Записывать URL заявки, дату и статус; не считать отправку публикацией.
 
-- npm downloads per week (lagging indicator, do not optimise directly).
-- GitHub stars and unique visitors (leading).
-- Install to first successful command (activation) — instrument via opt-in ping.
-- Which commands are actually used, so the roadmap is data-driven.
-- Referrers: registries, HN, Reddit, LLM answers.
+### 3. Технические сообщества
 
-## Copy blocks
+- **Show HN:** только с рабочим публичным demo. Тема — конкретный воспроизводимый fail → pass, не список функций.
+- **Reddit/Discord/Slack:** сначала проверить правила и найти подходящий тред. Публиковать контекстный пост, задавать честный вопрос о формате доказательств; не копировать один текст в разные сообщества.
+- **Telegram `t.me/kurilka_dev`:** использовать как дневник разработки и место для коротких demo/разборов. Для внешних сообществ отделять авторский канал от независимого подтверждения.
+- **Технические статьи:** показать, как разработать regression test, который падает на базе и проходит после фикса; приложить исходный demo и вывод.
 
-One-liner, English:
+### 4. Поисковый контент
 
-> Record what your coding agent did, and prove the fix is real.
+Начать с двух полезных статей, а не генерации SEO-страниц:
 
-One-liner, Russian:
+1. “How to verify an AI coding agent fixed a bug” — короткий fail → pass walkthrough.
+2. “How to record and inspect a coding-agent session locally” — Flight Recorder, экспорт и пределы захвата.
 
-> Записывай, что сделал агент, и доказывай, что фикс настоящий.
+Каждая статья должна отвечать на запрос в первом абзаце, содержать команды, условия воспроизведения и ссылку на исходник. Не публиковать сравнения с конкурентами без проверенного feature-by-feature анализа.
 
-Show HN title:
+## Готовые черновики
 
-> Show HN: oc-pilot – flight recorder and proof layer for coding agents
+### Show HN
 
-Reddit post skeleton:
+**Заголовок:** `Show HN: oc-pilot – rerun the same regression check on an agent’s base and working tree`
 
-1. Problem: agents claim "fixed", tests written afterwards pass trivially.
-2. What I built: a local journal with checkpoints plus a verifier that requires fail-before and pass-after.
-3. Demo: one command, one recorded transition.
-4. What I want: feedback on the proof format and the MCP interface.
+**Текст:**
 
-## Non-goals
+> Coding agents often finish with “fixed.” I wanted a quick way to check whether a regression command fails on the base and passes on the current working tree. `oc-pilot` is a local CLI/MCP tool with a Flight Recorder for checkpoints and a `flight prove` command that reruns one selected command across the base, recorded checkpoints and current working tree. It reports a scoped fail-to-pass result; it does not prove causation or production correctness. Demo: [ADD REAL DEMO URL]. Code: [ADD REPOSITORY URL]. I’d value feedback on which regression scenarios make this useful and where the proof report is unclear.
 
-- Do not buy stars or downloads.
-- Do not post the same text across communities.
-- Do not lead with feature lists; lead with the failure mode being fixed.
+### Короткий пост для Telegram/LinkedIn
+
+> «Исправлено» — это сообщение агента. Проверка — отдельное действие.
+>
+> В `oc-pilot` можно повторить одну и ту же команду на базе, сохранённых checkpoint и текущем рабочем дереве. Если на базе она падает, а в конце проходит, инструмент покажет этот переход.
+>
+> Это не сертификат безопасности и не доказательство причинности. Это воспроизводимое свидетельство для конкретной команды и деревьев.
+>
+> Demo: [ADD REAL DEMO URL] · npm: https://www.npmjs.com/package/oc-pilot · Код: https://github.com/MyNameIsNikki/oc-pilot
+
+### Карточка каталога
+
+> **oc-pilot** — local-first CLI and MCP tools for inspecting coding-agent changes. Flight Recorder stores selected session events and checkpoints; `flight prove` reruns a chosen command against the base, checkpoints and current working tree and reports the observed result. Read-only MCP mode is available. The result is scoped to the command and trees; it is not a production-correctness guarantee.
+
+## План на первые 30 дней
+
+### Неделя 1: доказательный demo
+
+- Выбрать небольшой regression fixture без секретов и внешних зависимостей.
+- Проверить сценарий с чистого клона на Node 22 и 24; пройти сценарий как минимум на Windows/Linux и дополнительно на macOS, если runner доступен.
+- Записать реальный терминальный demo и опубликовать команды/репозиторий сценария.
+- Убедиться, что README install, версии и ограничения совпадают с опубликованным npm.
+
+### Неделя 2: поверхность обнаружения
+
+- Обновить GitHub description/topics и добавить demo в README.
+- Подать карточки максимум в 3 релевантных каталога после проверки правил.
+- Опубликовать техническое объяснение одного сценария, включая ложные срабатывания и ограничения.
+
+### Неделя 3: обратная связь
+
+- Запустить один Show HN или одну подходящую community-публикацию — не синхронную массовую рассылку.
+- Отвечать на вопросы с командами и ссылками на код; фиксировать непонятные места и блокеры установки.
+- Не просить звёзды/апвоуты в обмен на доступ или вознаграждение.
+
+### Неделя 4: улучшить по фактам
+
+- Сгруппировать отзывы: setup friction, неверное понимание `proven`, MCP integration, missing use case.
+- Исправить самый частый подтверждённый барьер.
+- Публиковать метрики или пользовательские результаты только с методикой, периодом и разрешением пользователя.
+
+## Метрики без vanity-показателей
+
+Вести простую таблицу раз в неделю:
+
+| Этап | Метрика | Как считать |
+| --- | --- | --- |
+| Обнаружение | Уникальные GitHub visitors и источники переходов | GitHub Insights и UTM там, где они уместны. |
+| Интерес | Переходы на demo/docs | Ссылки с отдельными UTM, если платформа позволяет. |
+| Активация | Опубликованный успешный повтор demo | Публичный отчёт по шаблону или opt-in фидбек; не включать скрытую телеметрию. |
+| Ценность | Пользователь смог применить сценарий к своей регрессии | Отзыв с конкретной командой/контекстом и разрешением на цитирование. |
+| Удержание | Повторное использование через неделю/месяц | Добровольный опрос или opt-in аналитика с ясным disclosure. |
+
+На старте не добавлять скрытый install ping ради маркетинговой аналитики. Не интерпретировать npm downloads как число активных пользователей.
+
+## Проверяемые гипотезы
+
+1. **H1:** demo с одним fail → pass сценарием приводит к большему числу успешных повторов, чем README с обзором функций. Метрика: успешные demo reports на каждого, кто начал сценарий; ожидание — выше у demo. Сначала собрать базовый уровень и вручную считать только добровольные отчёты/обратную связь.
+2. **H2:** формулировка “verify the claimed fix” лучше объясняет продукт, чем “AI code review”. Метрика: доля посетителей, которые своими словами правильно описывают `flight prove` после первого экрана; провести 5–8 коротких usability интервью, не выдавая малую выборку за статистическую значимость.
+
+Пока нет измерений — это гипотезы, не выводы.
+
+## Запреты и trust guardrails
+
+- Не покупать звёзды, отзывы, скачивания или платные dofollow-ссылки.
+- Не публиковать выдуманные цифры, тесты на чужих репозиториях без разрешения или вымышленные цитаты.
+- Не называть `proven` доказательством причинности, безопасности всего приложения или корректности production.
+- Не скрывать, что тест выполняется с правами текущего пользователя и что модельные команды передают контент настроенному провайдеру.
+- Не рассылать один пост повсюду; следовать правилам каждой площадки и маркировать собственный проект.
+- Отделять авторский Telegram-канал и маркетинговые материалы от независимых отзывов и внешних аудитов.
+
+## Changelog
+
+- 2026-12-09 — Перефокусировано продвижение на проверяемом fail → pass сценарии; добавлены demo-спецификация, готовые copy-блоки, 30-дневный план и trust guardrails.

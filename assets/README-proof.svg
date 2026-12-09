@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
+  <title id="title">Check a claimed fix with oc-pilot</title>
+  <desc id="desc">Run one command against the base commit, saved checkpoints and current working tree. A failing base and passing current check can support a proven verdict for that command.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101827"/><stop offset="1" stop-color="#17243a"/></linearGradient>
+    <linearGradient id="line" x1="0" x2="1"><stop stop-color="#fb7185"/><stop offset="1" stop-color="#34d399"/></linearGradient>
+    <filter id="shadow" x="-10%" y="-15%" width="120%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#020617" flood-opacity=".35"/></filter>
+  </defs>
+  <rect width="1200" height="360" rx="28" fill="url(#bg)"/>
+  <text x="58" y="58" fill="#e2e8f0" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="3">THE CLAIM IS TESTABLE</text>
+  <text x="58" y="98" fill="#fff" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700">Same command. Before and after.</text>
+  <text x="58" y="119" fill="#94a3b8" font-family="Segoe UI,Arial,sans-serif" font-size="12">Base → recorded checkpoints → current working tree</text>
+  <g filter="url(#shadow)" font-family="Segoe UI,Arial,sans-serif">
+    <rect x="58" y="132" width="290" height="132" rx="18" fill="#1e293b" stroke="#475569"/>
+    <text x="84" y="169" fill="#cbd5e1" font-size="13" font-weight="700" letter-spacing="1.5">BASE COMMIT</text>
+    <text x="84" y="215" fill="#fda4af" font-family="Consolas,monospace" font-size="28" font-weight="700">FAIL</text>
+    <text x="178" y="213" fill="#94a3b8" font-size="14">regression reproduced</text>
+    <rect x="852" y="132" width="290" height="132" rx="18" fill="#1e293b" stroke="#475569"/>
+    <text x="878" y="169" fill="#cbd5e1" font-size="13" font-weight="700" letter-spacing="1.5">CURRENT TREE</text>
+    <text x="878" y="215" fill="#6ee7b7" font-family="Consolas,monospace" font-size="28" font-weight="700">PASS</text>
+    <text x="984" y="213" fill="#94a3b8" font-size="14">same command exits 0</text>
+  </g>
+  <path d="M365 197h455" stroke="url(#line)" stroke-width="4" stroke-linecap="round"/>
+  <path d="m809 187 18 10-18 10z" fill="#6ee7b7"/>
+  <rect x="468" y="147" width="238" height="40" rx="20" fill="#0f172a" stroke="#334155"/>
+  <text x="587" y="173" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="700">FAIL → PASS · PROVEN</text>
+  <text x="58" y="311" fill="#94a3b8" font-family="Segoe UI,Arial,sans-serif" font-size="13">Evidence is scoped to this command, base and current tree. It does not prove causation or production correctness.</text>
+</svg>
