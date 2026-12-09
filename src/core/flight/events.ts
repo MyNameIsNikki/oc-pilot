@@ -4,6 +4,23 @@ import { join } from "node:path";
 import { PilotError } from "../errors.js";
 import type { FlightEvent, FlightEventKind, FlightVerifyResult } from "./types.js";
 
+const FLIGHT_EVENT_KINDS: ReadonlySet<string> = new Set([
+  "session.start",
+  "command.start",
+  "command.end",
+  "file.checkpoint",
+  "gate.result",
+  "approval",
+  "note",
+  "session.end",
+]);
+
+function isCanonicalTimestamp(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
+}
+
 function canonicalJson(value: unknown): string {
   if (value === undefined) return "null";
   if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -110,6 +127,31 @@ export function verifyFlightEvents(events: FlightEvent[]): FlightVerifyResult {
       previous = "invalid";
       continue;
     }
+    const eventRecord = event as unknown as Record<string, unknown>;
+    const shapeValid = Number.isSafeInteger(eventRecord.seq) &&
+      (eventRecord.seq as number) > 0 &&
+      isCanonicalTimestamp(eventRecord.ts) &&
+      typeof eventRecord.kind === "string" && FLIGHT_EVENT_KINDS.has(eventRecord.kind) &&
+      typeof eventRecord.prev === "string" && /^(?:genesis|sha256:[0-9a-f]{64})$/.test(eventRecord.prev) &&
+      typeof eventRecord.hash === "string" && /^sha256:[0-9a-f]{64}$/.test(eventRecord.hash) &&
+      typeof eventRecord.payload === "object" && eventRecord.payload !== null && !Array.isArray(eventRecord.payload);
+    if (!shapeValid) {
+      errors.push(`Событие ${index + 1}: неверная структура.`);
+      previous = "invalid";
+      continue;
+    }
+    let hashMatches = false;
+    try {
+      const { hash, ...rest } = event;
+      hashMatches = flightEventHash(rest) === hash;
+    } catch {
+      // Malformed runtime values should report tampering, not escape verification.
+    }
+    if (!hashMatches) {
+      errors.push(`Событие ${index + 1}: хеш не совпадает.`);
+      previous = "invalid";
+      continue;
+    }
     if (!sessionStarted && event.kind !== "session.start") {
       errors.push(`Событие ${index + 1}: журнал должен начинаться с session.start.`);
     } else if (sessionStarted && event.kind === "session.start") {
@@ -125,18 +167,10 @@ export function verifyFlightEvents(events: FlightEvent[]): FlightVerifyResult {
     }
     if (event.prev !== previous) {
       errors.push(`Событие ${index + 1}: разорвана цепочка prev.`);
+      previous = "invalid";
+      continue;
     }
-    let hashMatches = false;
-    try {
-      const { hash, ...rest } = event;
-      hashMatches = flightEventHash(rest) === hash;
-    } catch {
-      // Malformed runtime values should report tampering, not escape verification.
-    }
-    if (!hashMatches) {
-      errors.push(`Событие ${index + 1}: хеш не совпадает.`);
-    }
-    previous = typeof event.hash === "string" ? event.hash : "invalid";
+    previous = event.hash;
   }
   if (events.length === 0) errors.push("Журнал пуст.");
   return { valid: errors.length === 0, events: events.length, errors };

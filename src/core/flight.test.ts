@@ -146,6 +146,73 @@ test("verifyFlightEvents reports malformed event structures instead of throwing"
   assert.ok(result.errors.some((error) => error.includes("неверная структура")));
 });
 
+test("verifyFlightEvents rejects hash-valid events with invalid field shapes", () => {
+  const dir = makeRepo();
+  try {
+    const session = startFlight(dir, "invalid event shapes");
+    const valid = readFlightEvents(session.dir)[0]!;
+    const invalidBases: Array<Record<string, unknown>> = [
+      { ...valid, seq: 0 },
+      { ...valid, ts: "not-a-date" },
+      { ...valid, ts: "2025-02-03" },
+      { ...valid, kind: "unknown.event" },
+      { ...valid, payload: [] },
+    ];
+
+    for (const invalidBase of invalidBases) {
+      const { hash: _hash, ...body } = invalidBase;
+      const normalized = { ...body, prev: "genesis" };
+      const forged = { ...normalized, hash: flightEventHash(normalized as Omit<FlightEvent, "hash">) } as FlightEvent;
+      const result = verifyFlightEvents([forged]);
+      assert.equal(result.valid, false);
+      assert.ok(result.errors.some((error) => error.includes("неверная структура")));
+    }
+
+    const malformedPrev = { ...valid, prev: "forged" };
+    const { hash: _hash, ...prevBody } = malformedPrev;
+    const withMalformedPrev = { ...prevBody, hash: flightEventHash(prevBody) };
+    const prevResult = verifyFlightEvents([withMalformedPrev]);
+    assert.equal(prevResult.valid, false);
+    assert.ok(prevResult.errors.some((error) => error.includes("неверная структура")));
+
+    const malformedHash = { ...valid, hash: "not-a-hash" } as FlightEvent;
+    assert.equal(verifyFlightEvents([malformedHash]).valid, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("verifyFlightEvents rejects hash-shaped but incorrect digests", () => {
+  const dir = makeRepo();
+  try {
+    const session = startFlight(dir, "invalid event digest");
+    const valid = readFlightEvents(session.dir)[0]!;
+    const forged = { ...valid, hash: `sha256:${"0".repeat(64)}` };
+    const result = verifyFlightEvents([forged]);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.some((error) => error.includes("хеш не совпадает")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("verifyFlightEvents requires the canonical ISO timestamp format", () => {
+  const dir = makeRepo();
+  try {
+    const session = startFlight(dir, "timestamp format");
+    const valid = readFlightEvents(session.dir)[0]!;
+    const base = { ...valid, ts: "2025-02-03" };
+    const { hash: _hash, ...body } = base;
+    const event = { ...body, hash: flightEventHash(body) };
+    const result = verifyFlightEvents([event]);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.some((error) => error.includes("неверная структура")));
+    assert.ok(verifyFlightEvents([event, valid]).errors.some((error) => error.includes("разорвана цепочка prev")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("verifyFlightEvents does not trust a valid hash after a malformed event", () => {
   const dir = makeRepo();
   try {

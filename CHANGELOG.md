@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.179.0
+
+- Add a first-screen animated demo, concise Quickstart, workflow comparison, and bilingual repository-discovery guidance.
+- Harden Flight Recorder event verification against malformed fields, non-canonical timestamps, incorrect digests, and broken chain links.
+- Full test suite: 1012 passed, 5 platform-specific skips; version 0.179.0.
+
 ## 0.178.0
 
 - Harden Flight Recorder storage reads: bound journal and metadata sizes, reject symlink/replaced files, validate metadata before use, and fail closed with recovery-oriented errors.
