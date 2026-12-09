@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.180.0
+
+- Extend the lightweight AQL code graph with Python, Go and Rust declaration/import matchers; report skipped source extensions in text and JSON, and document the supported scope.
+- Full test suite: 1013 passed, 5 platform-specific skips; version 0.180.0.
+
 ## 0.179.0
 
 - Add a first-screen animated demo, concise Quickstart, workflow comparison, and bilingual repository-discovery guidance.

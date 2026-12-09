@@ -53,7 +53,7 @@
 Снять 45–75 секунд реального терминала из чистого временного Git-репозитория. Показать весь воспроизводимый сценарий, не монтажировать вывод и не подменять его нарисованными результатами.
 
 1. Минимальный баг с командой регрессионного теста, которая падает на исходном коммите.
-2. Установка `0.179.0`, затем `flight start` на исходном коммите, запуск failing-проверки и checkpoint базы.
+2. Установка `0.180.0`, затем `flight start` на исходном коммите, запуск failing-проверки и checkpoint базы.
 3. Исправление, внесённое человеком или агентом, checkpoint после изменения.
 4. Одна и та же проверка запускается на базе, checkpoint и текущем рабочем дереве.
 5. Показывается реальный `proven` с переходом fail → pass.
@@ -62,12 +62,12 @@
 Пример команд адаптировать под реальный сценарий. Test runner и зависимости должны работать также в detached worktrees, созданных из base/checkpoint. Установить npm-пакет и показать зафиксированное исходное состояние с существующим failing-тестом; команда `flight prove` только повторно запускает проверку и сама не создаёт регрессию/checkpoints:
 
 ```sh
-npx -y oc-pilot@0.179.0 flight start --name "reproducible fix demo"
-npx -y oc-pilot@0.179.0 flight checkpoint --label before-fix
+npx -y oc-pilot@0.180.0 flight start --name "reproducible fix demo"
+npx -y oc-pilot@0.180.0 flight checkpoint --label before-fix
 # Apply the fix manually or with an agent; then capture the resulting checkpoint.
-npx -y oc-pilot@0.179.0 flight checkpoint --label after-fix
-npx -y oc-pilot@0.179.0 flight prove --claim "the regression is fixed" -- node --test test/regression.test.mjs
-npx -y oc-pilot@0.179.0 flight end
+npx -y oc-pilot@0.180.0 flight checkpoint --label after-fix
+npx -y oc-pilot@0.180.0 flight prove --claim "the regression is fixed" -- node --test test/regression.test.mjs
+npx -y oc-pilot@0.180.0 flight end
 ```
 
 Для достоверного baseline сначала сделать исходный regression test частью чистого коммита, установить опубликованный пакет и запустить Flight Recorder, проверив, что `baseCommit` указывает на него. Запустить тест и зафиксировать его падение; внести фикс и создать checkpoint, затем выполнить `flight prove`. Оно сравнивает base, сохранённые checkpoint и текущее рабочее дерево; название checkpoint само по себе не гарантирует содержимое. Использовать минимальный сценарий без зависимости от непредставленных node_modules: команды выполняются в detached worktrees, где не обязаны быть установлены зависимости проекта. Перед публикацией проверить сценарий с чистого клона: baseline-команда действительно падает; текущая версия проходит; версия пакета, синтаксис и фактический вывод совпадают; репозиторий не содержит секретов. В README показать ссылку на запись и репозиторий demo-сценария.

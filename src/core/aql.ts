@@ -1,5 +1,6 @@
 import { PilotError } from "./errors.js";
 import { readRepository } from "./slop/collect.js";
+import { extname } from "node:path";
 import { isCodeFile, isGeneratedPath } from "./slop/source.js";
 
 export type AqlNodeType = "File" | "Function" | "Class" | "Import" | "CallExpression";
@@ -19,6 +20,8 @@ export interface AqlReport {
   count: number;
   rows: Array<Record<string, unknown>>;
   content: string;
+  supportedExtensions: string[];
+  unsupportedFiles: string[];
 }
 
 export interface AqlOptions {
@@ -49,37 +52,74 @@ const CLASS = /^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z
 const IMPORT = /^\s*import\s+(?:type\s+)?(?:[^"']+?\s+from\s+)?["']([^"']+)["']/;
 const CALL = /\b([A-Za-z_$][\w$]*)\s*\(/g;
 
+export const AQL_SUPPORTED_EXTENSIONS = [
+  ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
+  ".py", ".go", ".rs",
+].sort();
+const SUPPORTED_EXTENSIONS = new Set(AQL_SUPPORTED_EXTENSIONS);
+const PYTHON_FUNCTION = /^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(/;
+const PYTHON_CLASS = /^\s*class\s+([A-Za-z_]\w*)\b/;
+const PYTHON_IMPORT = /^\s*(?:from\s+([\w.]+)\s+import\b|import\s+([\w.]+))/;
+const GO_FUNCTION = /^\s*func\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)\s*\(/;
+const GO_TYPE = /^\s*type\s+([A-Za-z_]\w*)\s+struct\b/;
+const GO_IMPORT = /^\s*import\s+(?:[\w.]\s+)?"([^"]+)"/;
+const RUST_FUNCTION = /^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+"[^"]+"\s+)?fn\s+([A-Za-z_]\w*)\s*(?:<[^>]*>)?\s*\(/;
+const RUST_TYPE = /^\s*(?:(?:pub(?:\([^)]*\))?|\s)*\s*)?(?:struct|enum|trait)\s+([A-Za-z_]\w*)\b/;
+const RUST_IMPORT = /^\s*(?:pub\s+)?use\s+([^;]+);?/;
+
+function languageMatchers(path: string): { function: RegExp | null; class: RegExp | null; import: RegExp | null } {
+  switch (extname(path).toLowerCase()) {
+    case ".py": return { function: PYTHON_FUNCTION, class: PYTHON_CLASS, import: PYTHON_IMPORT };
+    case ".go": return { function: GO_FUNCTION, class: GO_TYPE, import: GO_IMPORT };
+    case ".rs": return { function: RUST_FUNCTION, class: RUST_TYPE, import: RUST_IMPORT };
+    default: return { function: FUNCTION, class: CLASS, import: IMPORT };
+  }
+}
+
+function firstCapture(match: RegExpExecArray | null): string | undefined {
+  return match?.[1] ?? match?.[2];
+}
+
 /** Builds a lightweight code graph from repository files. */
-export function collectAqlNodes(cwd: string): AqlNode[] {
+export function collectAqlGraph(cwd: string): { nodes: AqlNode[]; unsupportedFiles: string[] } {
   const nodes: AqlNode[] = [];
+  const unsupportedFiles: string[] = [];
   for (const file of readRepository(cwd).files) {
     if (!isCodeFile(file.path) || isGeneratedPath(file.path)) continue;
+    if (!SUPPORTED_EXTENSIONS.has(extname(file.path).toLowerCase())) {
+      unsupportedFiles.push(file.path);
+      continue;
+    }
+    const matchers = languageMatchers(file.path);
     const rows = file.text.split("\n");
     nodes.push({ id: `File:${file.path}`, type: "File", name: file.path, file: file.path, line: 1 });
     for (let index = 0; index < rows.length; index += 1) {
       const line = rows[index]!;
       const lineNo = index + 1;
-      const functionMatch = FUNCTION.exec(line);
+      const functionMatch = matchers.function?.exec(line) ?? null;
       const arrowMatch = ARROW.exec(line);
-      const classMatch = CLASS.exec(line);
-      const importMatch = IMPORT.exec(line);
-      if (functionMatch?.[1]) {
-        nodes.push({ id: `Function:${file.path}:${String(lineNo)}:${functionMatch[1]}`, type: "Function", name: functionMatch[1], file: file.path, line: lineNo });
+      const classMatch = matchers.class?.exec(line) ?? null;
+      const importMatch = matchers.import?.exec(line) ?? null;
+      const functionName = firstCapture(functionMatch);
+      const className = firstCapture(classMatch);
+      const importName = firstCapture(importMatch);
+      if (functionName) {
+        nodes.push({ id: `Function:${file.path}:${String(lineNo)}:${functionName}`, type: "Function", name: functionName, file: file.path, line: lineNo });
       }
       if (arrowMatch?.[1]) {
         nodes.push({ id: `Function:${file.path}:${String(lineNo)}:${arrowMatch[1]}`, type: "Function", name: arrowMatch[1], file: file.path, line: lineNo });
       }
-      if (classMatch?.[1]) {
-        nodes.push({ id: `Class:${file.path}:${String(lineNo)}:${classMatch[1]}`, type: "Class", name: classMatch[1], file: file.path, line: lineNo });
+      if (className) {
+        nodes.push({ id: `Class:${file.path}:${String(lineNo)}:${className}`, type: "Class", name: className, file: file.path, line: lineNo });
       }
-      if (importMatch?.[1]) {
+      if (importName) {
         nodes.push({
-          id: `Import:${file.path}:${String(lineNo)}:${importMatch[1]}`,
+          id: `Import:${file.path}:${String(lineNo)}:${importName}`,
           type: "Import",
-          name: importMatch[1],
+          name: importName,
           file: file.path,
           line: lineNo,
-          specifier: importMatch[1],
+          specifier: importName,
         });
       }
       for (const match of line.matchAll(CALL)) {
@@ -95,7 +135,12 @@ export function collectAqlNodes(cwd: string): AqlNode[] {
       }
     }
   }
-  return nodes;
+  return { nodes, unsupportedFiles };
+}
+
+/** Builds a lightweight code graph from repository files. */
+export function collectAqlNodes(cwd: string): AqlNode[] {
+  return collectAqlGraph(cwd).nodes;
 }
 
 /** Splits a chain by top-level dots, respecting quotes and parentheses. */
@@ -183,7 +228,8 @@ export function runAql(cwd: string, query: string, options: AqlOptions = {}): Aq
       exitCode: 2,
     });
   }
-  const all = collectAqlNodes(cwd);
+  const graph = collectAqlGraph(cwd);
+  const all = graph.nodes;
   const limit = Math.max(1, Math.min(1000, options.limit ?? 200));
   let current: Array<Record<string, unknown>> = all as unknown as Array<Record<string, unknown>>;
   let type = "";
@@ -222,11 +268,17 @@ export function runAql(cwd: string, query: string, options: AqlOptions = {}): Aq
   if (!selected && !countOnly) current = current.slice(0, limit);
   const rows = countOnly ? [] : current;
   const count = countOnly ? current.length : rows.length;
-  const content = countOnly
+  const content = (countOnly
     ? `${String(count)} node(s) for ${type || "any type"}\n`
     : [
         `${String(count)} node(s) for ${type || "any type"}`,
         ...rows.map((row) => Object.values(row).map((value) => String(value ?? "")).join("  ")),
-      ].join("\n") + "\n";
-  return { query, type, count, rows, content };
+      ].join("\n") + "\n") + (graph.unsupportedFiles.length > 0
+    ? `Warning: skipped ${String(graph.unsupportedFiles.length)} file(s) with unsupported language extensions; use --json to list them.\n`
+    : "");
+  return {
+    query, type, count, rows, content,
+    supportedExtensions: AQL_SUPPORTED_EXTENSIONS,
+    unsupportedFiles: graph.unsupportedFiles,
+  };
 }

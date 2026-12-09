@@ -1,4 +1,4 @@
-import { runAql } from "../core/aql.js";
+import { AQL_SUPPORTED_EXTENSIONS, runAql } from "../core/aql.js";
 import { PilotError } from "../core/errors.js";
 import { writeOutput } from "../core/io.js";
 import { log } from "../core/log.js";
@@ -15,11 +15,17 @@ const HELP = `Использование:
 Графовый запрос к коду без SQL и без полноценного парсера. Цепочка
 шагов: find(Type), where(field, value), sort(field), limit(n),
 select(fields...), count(). Типы: File, Function, Class, Import,
-CallExpression. Модель и сеть не используются.
+CallExpression. Matchers: JavaScript/TypeScript, Python, Go и Rust. Другие
+распознанные исходные файлы пропускаются с предупреждением; --json содержит
+supportedExtensions и unsupportedFiles. Это лёгкий regex-граф, не полный AST.
+Модель и сеть не используются.
 
 Опции:
       --limit <n>   максимум строк (по умолчанию 200, максимум 1000)
 ${COMMON_HELP}
+
+Поддерживаемые расширения для деклараций и импортов: ${AQL_SUPPORTED_EXTENSIONS.join(", ")}.
+Остальные исходные файлы пропускаются с предупреждением и перечисляются в --json.
 
 Примеры:
   oc-pilot query "find(CallExpression).where(name, 'stripe').select(file, line)"
