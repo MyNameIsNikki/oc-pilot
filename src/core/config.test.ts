@@ -26,6 +26,9 @@ const ENV_KEYS = [
   "OC_PILOT_SECOND_OPINION_API_KEY_ENV",
   "OC_PILOT_AGENT_RULES",
   "OC_PILOT_MAX_DAILY_API_CALLS",
+  "OC_PILOT_PREFLIGHT_INJECTION_WHOLE_REPO",
+  "OC_PILOT_PREFLIGHT_INJECTION_INCLUDE",
+  "OC_PILOT_PREFLIGHT_INJECTION_EXCLUDE",
 ] as const;
 
 function withCleanEnv(): () => void {
@@ -202,6 +205,9 @@ test("second opinion, agent rules and daily limit load from file and env", () =>
         secondOpinionApiKeyEnv: "CHECKER_KEY",
         agentRules: false,
         maxDailyApiCalls: 50,
+        preflightInjectionWholeRepo: true,
+        preflightInjectionInclude: ["docs/**"],
+        preflightInjectionExclude: ["docs/archive/**"],
       }),
     );
     let loaded = loadConfig({ cwd: dir });
@@ -211,6 +217,9 @@ test("second opinion, agent rules and daily limit load from file and env", () =>
     assert.equal(loaded.config.secondOpinionApiKeyEnv, "CHECKER_KEY");
     assert.equal(loaded.config.agentRules, false);
     assert.equal(loaded.config.maxDailyApiCalls, 50);
+    assert.equal(loaded.config.preflightInjectionWholeRepo, true);
+    assert.deepEqual(loaded.config.preflightInjectionInclude, ["docs/**"]);
+    assert.deepEqual(loaded.config.preflightInjectionExclude, ["docs/archive/**"]);
 
     process.env.OC_PILOT_SECOND_OPINION_MODEL = "env-checker";
     process.env.OC_PILOT_MAX_DAILY_API_CALLS = "10";
@@ -222,8 +231,15 @@ test("second opinion, agent rules and daily limit load from file and env", () =>
     loaded = loadConfig({ cwd: dir });
     assert.equal(loaded.config.secondOpinionEnabled, false);
 
+    process.env.OC_PILOT_PREFLIGHT_INJECTION_WHOLE_REPO = "false";
+    process.env.OC_PILOT_PREFLIGHT_INJECTION_INCLUDE = "docs/**,fixtures/**";
+    loaded = loadConfig({ cwd: dir });
+    assert.equal(loaded.config.preflightInjectionWholeRepo, false);
+    assert.deepEqual(loaded.config.preflightInjectionInclude, ["docs/**", "fixtures/**"]);
+
     assert.equal(DEFAULT_CONFIG.agentRules, true);
     assert.equal(DEFAULT_CONFIG.maxDailyApiCalls, 0);
+    assert.equal(DEFAULT_CONFIG.preflightInjectionWholeRepo, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
     restore();

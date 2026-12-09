@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawnSync as spawnChild } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import {
   auditDependencies,
   issueFailsGate,
@@ -239,10 +240,49 @@ test("real import forms are still detected", () => {
   }
 });
 
-test("missing package.json raises a usage error", () => {
+test("missing supported manifest returns an explicit unsupported result", () => {
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-deps-health-empty-"));
   try {
-    assert.throws(() => auditDependencies(dir), /package\.json не найден/);
+    const report = auditDependencies(dir);
+    assert.equal(report.supported, false);
+    assert.equal(report.issues.length, 0);
+    assert.match(report.unsupportedReason ?? "", /npm package\.json/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Python manifests return a named unsupported audit instead of an npm usage error", () => {
+  const dir = makeRepo({
+    "requirements.txt": "flask==3.0.0\nrequests==2.32.0\n",
+    "app.py": 'def main():\n    print("hi")\n',
+  });
+  try {
+    const report = auditDependencies(dir);
+    assert.equal(report.supported, false);
+    assert.match(report.unsupportedReason ?? "", /requirements\.txt/);
+    assert.equal(report.issues.length, 0);
+    assert.equal(report.scannedFiles, 0);
+    const pyprojectDir = makeRepo({ "pyproject.toml": "[project]\nname = 'demo'\n" });
+    try {
+      assert.match(auditDependencies(pyprojectDir).unsupportedReason ?? "", /pyproject\.toml/);
+    } finally {
+      rmSync(pyprojectDir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("deps CLI exits successfully with an explicit unsupported ecosystem message", () => {
+  const dir = makeRepo({ "requirements.txt": "flask==3.0.0\n", "app.py": "def main(): pass\n" });
+  try {
+    const result = spawnChild(process.execPath, ["dist/cli.js", "deps", "--cwd", dir], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /аудит импортов и зависимостей Python пока не поддерживается/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

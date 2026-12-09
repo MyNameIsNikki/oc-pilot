@@ -80,6 +80,11 @@ export interface ResolvedConfig {
   maxDailyApiCalls?: number;
   /** Estimated USD spend cap per day for engine=openai; 0 disables the limit. */
   maxCostUsd?: number;
+  /** Scan injection across the whole checkout during preflight; default false means diff-only. */
+  preflightInjectionWholeRepo?: boolean;
+  /** Optional path filters for preflight's injection scan. */
+  preflightInjectionInclude?: string[];
+  preflightInjectionExclude?: string[];
 }
 
 export interface ConfigOverrides {
@@ -106,6 +111,9 @@ export interface ConfigOverrides {
   agentRules?: boolean;
   maxDailyApiCalls?: number;
   maxCostUsd?: number;
+  preflightInjectionWholeRepo?: boolean;
+  preflightInjectionInclude?: string[];
+  preflightInjectionExclude?: string[];
 }
 
 export interface LoadedConfig {

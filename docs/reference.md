@@ -112,7 +112,7 @@ jobs:
       - run: npx -y oc-pilot preflight --base ${{ github.event.pull_request.base.sha }} --github
 ```
 
-`preflight` checks secrets, deterministic SAST, route authorization, dependency health, weakened tests and the Slop Index delta. It exits non-zero on failure, so the branch protection rule does the rest. SAST and route checks skip test fixtures by default; pass `--include-tests` to scan them.
+`preflight` checks secrets, deterministic SAST, route authorization, supported dependency health, weakened tests, the Slop Index delta and prompt injection in the files in scope. Injection scans the diff by default, avoiding failures from pre-existing corpus findings; use `--injection-whole-repo` for the whole checkout, `--injection-include` to add paths, and `--injection-exclude` to exclude paths. Dependency health currently audits npm; other ecosystems receive an explicit named skip rather than an npm-manifest error. It exits non-zero on failure, so the branch protection rule does the rest. SAST and route checks skip test fixtures by default; pass `--include-tests` to scan them.
 
 ## Under the hood
 
@@ -407,7 +407,7 @@ Exit 1 means critical secrets were found. `--strict` also fails on warnings. `--
 
 ### `preflight`
 
-One offline verdict before a commit. Six checks run without a model and without network: secrets in the diff, a deterministic SAST pass over the changed source files (command and SQL injection, path traversal, SSRF, code injection, XSS and more), route authorization over the changed source files (an unauthenticated route, an IDOR lookup, an admin path without a role), dependency health scoped to the files the diff touches, weakened tests (`it.skip`, removed assertions, raised timeouts), and the Slop Index delta against a base ref.
+One offline verdict before a commit. Six core checks run without a model and without network: secrets in the diff, a deterministic SAST pass over the changed source files (command and SQL injection, path traversal, SSRF, code injection, XSS and more), route authorization over the changed source files (an unauthenticated route, an IDOR lookup, an admin path without a role), npm dependency health scoped to the files the diff touches (other ecosystems are explicitly skipped), weakened tests (`it.skip`, removed assertions, raised timeouts), and the Slop Index delta against a base ref. Prompt-injection is also checked in the changed files; whole-repo scanning is opt-in.
 
 ```bash
 oc-pilot preflight
@@ -556,7 +556,7 @@ The JSON payload is `{files, findings, suppressed, summary}`; each finding is `{
 
 ### `deps`
 
-Offline health audit of npm, pnpm and yarn dependencies. No model call, no network.
+Offline health audit of npm, pnpm and yarn dependencies. Python manifests are explicitly reported as unsupported for now; no npm-only checks are claimed for them. No model call, no network.
 
 ```bash
 oc-pilot deps
@@ -572,6 +572,8 @@ oc-pilot deps --sbom sbom.json
 ```
 
 It compares `package.json` with what the code actually imports and with the lockfile the project uses: `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`.
+
+When `requirements.txt`, `pyproject.toml` or `poetry.lock` is present without `package.json`, the command exits successfully with a JSON/text message naming the unsupported Python audit. Preflight reports a named skip for that ecosystem instead of failing as if an npm manifest were required.
 
 - **phantom** (high) — a package is imported but not declared, so a clean install or CI fails;
 - **unused** (medium) — declared but never imported or mentioned in scripts;
@@ -591,7 +593,7 @@ It compares `package.json` with what the code actually imports and with the lock
 
 `--sbom <file>` writes a CycloneDX 1.5 software bill of materials for every locked package, with npm purls, relative to the project root. It needs no network.
 
-The JSON payload is `{packageName, declared, imported, scannedFiles, truncated, lockfile, issues}`; with `--fix` it gains `fix: {applied, dryRun, fixes, skipped}`, with `--why` the command prints a single `DependencyWhy` object: `{name, versions, copies, declared, importedBy, dependents, chains}`, with `--audit` it gains `audit: {checked, unchecked, vulnerabilities, online, stale, cachePath, licenses}`, and with `--sbom` — `sbom: <path>`.
+The JSON payload is `{packageName, supported, unsupportedReason?, declared, imported, scannedFiles, truncated, lockfile, issues}`; with `--fix` it gains `fix: {applied, dryRun, fixes, skipped}`, with `--why` the command prints a single `DependencyWhy` object: `{name, versions, copies, declared, importedBy, dependents, chains}`, with `--audit` it gains `audit: {checked, unchecked, vulnerabilities, online, stale, cachePath, licenses}`, and with `--sbom` — `sbom: <path>`.
 
 ### `commit`
 

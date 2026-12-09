@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { auditDependencies, type DepSeverity } from "./deps-health.js";
 import { authzFingerprint, loadFindingsBaseline, sastFingerprint } from "./findings-baseline.js";
 import type { DiffData } from "./diff-source.js";
@@ -16,7 +16,7 @@ import { scanAuthzSource, type AuthzFinding, type AuthzSeverity } from "./authz.
 import { analyzeAgainst } from "./slop/index.js";
 import { isCodeFile, isGeneratedPath, isTestFile } from "./slop/source.js";
 import { detectHoneypotTriggers } from "./honeypot.js";
-import { scanInjection } from "./injection.js";
+import { filterInjectionPaths, scanInjection } from "./injection.js";
 import { analyzeTestWeakness } from "./test-weakening.js";
 
 export interface CollectPreflightOptions {
@@ -28,6 +28,10 @@ export interface CollectPreflightOptions {
   since?: string;
   /** Include test files in SAST/authz. Default: false, fixtures are noisy. */
   includeTests?: boolean;
+  /** Scan injection only in changed files by default; widen with wholeRepo. */
+  injectionWholeRepo?: boolean;
+  injectionInclude?: string[];
+  injectionExclude?: string[];
 }
 
 /**
@@ -53,12 +57,9 @@ export function collectPreflightInput(
   let deps: { audit: ReturnType<typeof auditDependencies>; issues: ReturnType<typeof scopeDependencyIssues> } | null = null;
   let depsSkip: string | undefined;
   if (!disabled.includes("deps")) {
-    if (!existsSync(join(cwd, "package.json"))) {
-      depsSkip = "package.json не найден";
-    } else {
-      const audit = auditDependencies(cwd);
-      deps = { audit, issues: scopeDependencyIssues(audit.issues, data.changedFiles, data.diff) };
-    }
+    const audit = auditDependencies(cwd);
+    if (!audit.supported) depsSkip = `не поддерживается: ${audit.unsupportedReason ?? audit.packageName}`;
+    deps = { audit, issues: scopeDependencyIssues(audit.issues, data.changedFiles, data.diff) };
   }
 
   let slop: { report: ReturnType<typeof analyzeAgainst>["current"]; delta: ReturnType<typeof analyzeAgainst>["delta"] } | null = null;
@@ -129,6 +130,13 @@ export function collectPreflightInput(
     }
   }
 
+  const includeFilters = options.injectionInclude && options.injectionInclude.length > 0 ? options.injectionInclude : undefined;
+  const changedInjectionFiles = data.changedFiles.map((file) => relative(cwd, resolve(cwd, file)).split(sep).join("/"));
+  const injectionInclude = options.injectionWholeRepo
+    ? includeFilters
+    : filterInjectionPaths(changedInjectionFiles, includeFilters);
+  const injectionExclude = options.injectionExclude;
+  const scopedInjectionFiles = injectionInclude === undefined ? undefined : filterInjectionPaths(injectionInclude, injectionExclude);
   return {
     diff: { source: data.source, stats: data.stats },
     secrets: disabled.includes("secrets") ? null : data.findings,
@@ -142,7 +150,14 @@ export function collectPreflightInput(
     slop,
     slopSkip,
     honeypot: disabled.includes("honeypot") ? null : detectHoneypotTriggers(cwd, data.diff, data.changedFiles),
-    injection: disabled.includes("injection") ? null : scanInjection(cwd),
+    injection: disabled.includes("injection") ? null : scopedInjectionFiles !== undefined && scopedInjectionFiles.length === 0
+      ? { files: 0, findings: [], counts: { high: 0, medium: 0, low: 0 }, summary: "В выбранном scope файлов нет.", content: "Injection scan: 0 file(s), 0 finding(s)\nВ выбранном scope файлов нет.\n" }
+      : scanInjection(cwd, { include: injectionInclude, exclude: injectionExclude }),
+    injectionScope: {
+      mode: options.injectionWholeRepo ? "whole-repo" : "diff",
+      include: includeFilters,
+      exclude: injectionExclude,
+    },
     disabled,
     depsGate: options.depsGate,
     sastGate: options.sastGate,

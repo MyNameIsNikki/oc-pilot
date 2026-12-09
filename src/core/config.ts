@@ -25,6 +25,7 @@ export const DEFAULT_CONFIG: ResolvedConfig = {
   agentRules: true,
   maxDailyApiCalls: 0,
   maxCostUsd: 0,
+  preflightInjectionWholeRepo: false,
 };
 
 interface LoadOptions {
@@ -79,6 +80,14 @@ function optionalBoolean(value: unknown, name: string): boolean | undefined {
     throw new PilotError(`Поле ${name} в конфиге должно быть boolean`);
   }
   return value;
+}
+
+function optionalStringArray(value: unknown, name: string): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || item.trim() === "")) {
+    throw new PilotError(`Поле ${name} в конфиге должно быть массивом непустых строк`);
+  }
+  return value.map((item: string) => item.trim());
 }
 
 function optionalPositiveInt(value: unknown, name: string): number | undefined {
@@ -172,6 +181,9 @@ function fromFile(file: string): Partial<ResolvedConfig> {
     "agentRules",
     "maxDailyApiCalls",
     "maxCostUsd",
+    "preflightInjectionWholeRepo",
+    "preflightInjectionInclude",
+    "preflightInjectionExclude",
   ]);
 
   for (const key of Object.keys(data)) {
@@ -204,6 +216,9 @@ function fromFile(file: string): Partial<ResolvedConfig> {
     agentRules: optionalBoolean(data.agentRules, "agentRules"),
     maxDailyApiCalls: optionalNonNegativeInt(data.maxDailyApiCalls, "maxDailyApiCalls"),
     maxCostUsd: optionalNonNegativeNumber(data.maxCostUsd, "maxCostUsd"),
+    preflightInjectionWholeRepo: optionalBoolean(data.preflightInjectionWholeRepo, "preflightInjectionWholeRepo"),
+    preflightInjectionInclude: optionalStringArray(data.preflightInjectionInclude, "preflightInjectionInclude"),
+    preflightInjectionExclude: optionalStringArray(data.preflightInjectionExclude, "preflightInjectionExclude"),
   };
 }
 
@@ -302,6 +317,9 @@ function fromEnv(): Partial<ResolvedConfig> {
     agentRules: envBoolean("OC_PILOT_AGENT_RULES"),
     maxDailyApiCalls: envNonNegativeInt("OC_PILOT_MAX_DAILY_API_CALLS"),
     maxCostUsd: envNonNegativeNumber("OC_PILOT_MAX_COST"),
+    preflightInjectionWholeRepo: envBoolean("OC_PILOT_PREFLIGHT_INJECTION_WHOLE_REPO"),
+    preflightInjectionInclude: process.env.OC_PILOT_PREFLIGHT_INJECTION_INCLUDE?.split(",").map((item) => item.trim()).filter(Boolean),
+    preflightInjectionExclude: process.env.OC_PILOT_PREFLIGHT_INJECTION_EXCLUDE?.split(",").map((item) => item.trim()).filter(Boolean),
   };
 }
 

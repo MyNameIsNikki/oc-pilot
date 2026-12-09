@@ -55,6 +55,11 @@ const OPTIONS: OptionSpec = withCommon({
   "no-deps": { type: "boolean" },
   "no-tests": { type: "boolean" },
   "no-slop": { type: "boolean" },
+  "no-injection": { type: "boolean" },
+  "no-honeypot": { type: "boolean" },
+  "injection-include": { type: "string" },
+  "injection-exclude": { type: "string" },
+  "injection-whole-repo": { type: "boolean" },
 });
 
 const HELP = `Использование:
@@ -92,6 +97,11 @@ preflight, а также SHA-256 всех этих данных. Модель н
       --no-deps             не проверять зависимости
       --no-tests            не искать ослабление тестов
       --no-slop             не считать дельту Slop Index
+      --no-injection        не проверять prompt-injection
+      --no-honeypot         не проверять приманки honeypot
+      --injection-include <glob> дополнительно включить пути/glob для проверки
+      --injection-exclude <glob> исключить пути/glob из проверки
+      --injection-whole-repo  проверить весь checkout вместо diff
 ${COMMON_HELP}
 
 Примеры:
@@ -125,6 +135,13 @@ function optionalNumber(values: ArgsValues, key: string): number | undefined {
     });
   }
   return parsed;
+}
+
+function parsePathList(raw: string | undefined, option: string): string[] | undefined {
+  if (raw === undefined) return undefined;
+  const paths = raw.split(",").map((path) => path.trim()).filter(Boolean);
+  if (paths.length === 0) throw new PilotError(`Некорректное значение --${option}`, { hint: "Укажите путь или glob.", exitCode: 2 });
+  return paths;
 }
 
 function runVerify(values: ArgsValues, ctx: ReturnType<typeof resolveContext>): number {
@@ -230,6 +247,8 @@ export async function runReceipt(argv: string[]): Promise<number> {
   if (asBoolean(values, "no-deps")) disabled.push("deps");
   if (asBoolean(values, "no-tests")) disabled.push("tests");
   if (asBoolean(values, "no-slop")) disabled.push("slop");
+  if (asBoolean(values, "no-injection")) disabled.push("injection");
+  if (asBoolean(values, "no-honeypot")) disabled.push("honeypot");
 
   const data = await loadDiff(values, ctx, positionals, { optionalGit: true });
   const gate = parseGate(asString(values, "fail-on-issue"));
@@ -240,6 +259,15 @@ export async function runReceipt(argv: string[]): Promise<number> {
     authzGate: gate === "high" ? "high" : "medium",
     maxSlopDelta: optionalNumber(values, "max-delta"),
     since: asString(values, "since"),
+    injectionWholeRepo: asBoolean(values, "injection-whole-repo") || ctx.config.preflightInjectionWholeRepo,
+    injectionInclude: [
+      ...(ctx.config.preflightInjectionInclude ?? []),
+      ...(parsePathList(asString(values, "injection-include"), "injection-include") ?? []),
+    ],
+    injectionExclude: [
+      ...(ctx.config.preflightInjectionExclude ?? []),
+      ...(parsePathList(asString(values, "injection-exclude"), "injection-exclude") ?? []),
+    ],
   });
 
   let tests: ReceiptTestRun | null = null;

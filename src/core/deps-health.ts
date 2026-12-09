@@ -27,6 +27,8 @@ export interface DepIssue {
 
 export interface DependencyAudit {
   packageName: string;
+  supported: boolean;
+  unsupportedReason?: string;
   declared: number;
   imported: number;
   scannedFiles: number;
@@ -218,10 +220,20 @@ function isNpmProjectManifest(path: string): boolean {
 export function auditDependencies(cwd: string, options: DependencyAuditOptions = {}): DependencyAudit {
   const manifestPath = join(cwd, "package.json");
   if (!existsSync(manifestPath) || !isNpmProjectManifest(manifestPath)) {
-    throw new PilotError("package.json не найден", {
-      hint: "Запустите команду в корне npm-проекта или укажите --cwd.",
-      exitCode: 2,
-    });
+    const pythonManifest = ["requirements.txt", "pyproject.toml", "poetry.lock"].find((file) => existsSync(join(cwd, file)));
+    return {
+      packageName: pythonManifest ? "Python project" : "Unsupported project",
+      supported: false,
+      unsupportedReason: pythonManifest
+        ? `обнаружен ${pythonManifest}; аудит импортов и зависимостей Python пока не поддерживается`
+        : "не найден поддерживаемый dependency manifest (сейчас поддерживается npm package.json)",
+      declared: 0,
+      imported: 0,
+      scannedFiles: 0,
+      truncated: false,
+      lockfile: null,
+      issues: [],
+    };
   }
 
   const parsed = readJsonFile(manifestPath);
@@ -380,6 +392,7 @@ export function auditDependencies(cwd: string, options: DependencyAuditOptions =
 
   return {
     packageName: manifest.name ?? "(без имени)",
+    supported: true,
     declared: declared.size,
     imported: usage.size,
     scannedFiles: files.length,

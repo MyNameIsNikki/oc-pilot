@@ -240,6 +240,11 @@ function pathMatches(path: string, patterns: string[] | undefined): boolean {
   });
 }
 
+export function filterInjectionPaths(paths: string[], patterns: string[] | undefined): string[] {
+  if (!patterns || patterns.length === 0) return paths;
+  return paths.filter((path) => pathMatches(path.replace(/\\/g, "/"), patterns));
+}
+
 function safeEvidence(line: string): string {
   const escaped = line
     .replace(HIDDEN_UNICODE, (char) => `\\u{${char.codePointAt(0)?.toString(16).toUpperCase()}}`)

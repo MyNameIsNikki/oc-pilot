@@ -274,6 +274,8 @@ In CI, commit the lockfile and update it deliberately for reproducible builds.
 
 The package requires Node.js 22 or newer and has zero runtime dependencies. Git is required for repository-aware checks. After installation, standard preflight checks can run without a model or network. Secret scanning is best-effort and can miss credentials; do not use it as the only control. MCP is single-tenant and is not a sandbox; do not share an instance across untrusted users or repositories.
 
+Preflight scans prompt-injection patterns in changed files by default, so unrelated legacy corpus findings do not keep a change gate red. Use `--injection-whole-repo` for a full scan, `--injection-include` to add selected paths, and `--injection-exclude` to omit paths. The same filters can be set in `.oc-pilot.json` with `preflightInjectionWholeRepo`, `preflightInjectionInclude`, and `preflightInjectionExclude`.
+
 For a CI gate, fetch enough Git history to resolve the base ref and use an explicit base. See the [CI gate example](docs/integrations.md#ci-gate).
 
 ## Safety and data boundaries

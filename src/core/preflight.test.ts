@@ -7,6 +7,7 @@ import { buildPreflightReport, renderPreflight, scopeDependencyIssues, type Pref
 import type { SastFinding } from "./sast.js";
 import type { SlopDelta, SlopReport } from "./slop/model.js";
 import type { TestWeakness } from "./test-weakening.js";
+import { filterInjectionPaths } from "./injection.js";
 
 const STATS: DiffStats = { files: 1, additions: 3, deletions: 0 };
 
@@ -14,6 +15,7 @@ function cleanAudit(issues: DepIssue[]): { audit: DependencyAudit; issues: DepIs
   return {
     audit: {
       packageName: "demo",
+      supported: true,
       declared: 1,
       imported: 1,
       scannedFiles: 2,
@@ -158,6 +160,21 @@ test("a high prompt-injection finding fails preflight", () => {
   assert.match(check!.details[0] ?? "", /README\.md:3/);
 });
 
+test("preflight text report records the effective injection scope", () => {
+  const report = buildPreflightReport(input({
+    injectionScope: { mode: "diff", include: ["docs/**"], exclude: ["docs/archive/**"] },
+  }));
+  const text = renderPreflight(report);
+  assert.match(text, /Injection scope: diff/);
+  assert.match(text, /include docs\/\*\*/);
+  assert.match(text, /exclude docs\/archive\/\*\*/);
+});
+
+test("injection path filters include ancestors and exclude matches", () => {
+  assert.deepEqual(filterInjectionPaths(["docs/a.md", "docs/archive/b.md", "src/app.ts"], ["docs/**"]), ["docs/a.md", "docs/archive/b.md"]);
+  assert.deepEqual(filterInjectionPaths(["docs/a.md", "docs/archive/b.md"], ["docs/archive/**"]), ["docs/archive/b.md"]);
+});
+
 test("a critical secret fails the run and a warning alone does not", () => {
   const failed = buildPreflightReport(input({ secrets: [CRITICAL] }));
   assert.equal(failed.status, "fail");
@@ -238,6 +255,24 @@ test("dependency issues fail only above the configured gate", () => {
     buildPreflightReport(input({ deps: cleanAudit([medium]), depsGate: "low" })).status,
     "fail",
   );
+});
+
+test("preflight reports unsupported dependency ecosystems as an explicit skip", () => {
+  const audit: DependencyAudit = {
+    packageName: "Python project",
+    supported: false,
+    unsupportedReason: "обнаружен requirements.txt; аудит импортов и зависимостей Python пока не поддерживается",
+    declared: 0,
+    imported: 0,
+    scannedFiles: 2,
+    truncated: false,
+    lockfile: null,
+    issues: [],
+  };
+  const report = buildPreflightReport(input({ deps: { audit, issues: [] } }));
+  const check = report.checks.find((item) => item.id === "deps");
+  assert.equal(check?.status, "skip");
+  assert.match(check?.summary ?? "", /не поддерживается.*Python/);
 });
 
 test("weakened tests fail the run", () => {

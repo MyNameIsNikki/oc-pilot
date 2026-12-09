@@ -23,6 +23,7 @@ export interface PreflightReport {
   status: "pass" | "fail";
   checks: PreflightCheck[];
   diff: { source: string; files: number; additions: number; deletions: number };
+  injectionScope?: { mode: "diff" | "whole-repo"; include?: string[]; exclude?: string[] };
 }
 
 export interface PreflightInput {
@@ -48,6 +49,7 @@ export interface PreflightInput {
   authzGate?: AuthzSeverity;
   /** Maximum allowed Slop Index growth. Default: 10. */
   maxSlopDelta?: number;
+  injectionScope?: { mode: "diff" | "whole-repo"; include?: string[]; exclude?: string[] };
 }
 
 const LABELS: Record<PreflightCheckId, string> = {
@@ -183,7 +185,9 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
   if (disabled.has("deps")) {
     checks.push(check("deps", "skip", "отключено (--no-deps)"));
   } else if (!input.deps) {
-    checks.push(check("deps", "skip", input.depsSkip ?? "package.json не найден"));
+    checks.push(check("deps", "skip", input.depsSkip ?? "нет поддерживаемого dependency manifest; аудит не выполнялся"));
+  } else if (!input.deps.audit.supported) {
+    checks.push(check("deps", "skip", `аудит не поддерживается: ${input.deps.audit.unsupportedReason ?? input.deps.audit.packageName}`));
   } else {
     const issues = input.deps.issues;
     const gate = input.depsGate ?? "high";
@@ -295,12 +299,15 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
       additions: input.diff.stats.additions,
       deletions: input.diff.stats.deletions,
     },
+    injectionScope: input.injectionScope,
   };
 }
 
 /** Human-readable report for the terminal. */
 export function renderPreflight(report: PreflightReport): string {
-  const lines: string[] = [];
+  const lines: string[] = report.injectionScope
+    ? [`Injection scope: ${report.injectionScope.mode}${report.injectionScope.include?.length ? `; include ${report.injectionScope.include.join(", ")}` : ""}${report.injectionScope.exclude?.length ? `; exclude ${report.injectionScope.exclude.join(", ")}` : ""}`]
+    : [];
   const width = Math.max(...report.checks.map((item) => item.id.length));
   for (const item of report.checks) {
     const mark = item.status === "pass" ? "OK  " : item.status === "fail" ? "FAIL" : "SKIP";

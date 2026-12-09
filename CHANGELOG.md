@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.182.0
+
+- Scope preflight injection scans to changed files by default, provide explicit whole-repository and path filters, and report the effective scope.
+- Replace npm-only dependency usage errors in unsupported projects with explicit successful unsupported results; preflight names the skip, including Python manifests.
+- Full test suite: 1020 passed, 5 platform-specific skips; version 0.182.0.
+
 ## 0.181.0
 
 - Reduce hidden-Unicode false positives by exempting emoji joiners and a leading BOM, lower uncontextualized findings to low, and require explicit file selection before destructive cleanup.

@@ -27,7 +27,9 @@ const OPTIONS: OptionSpec = withCommon({
 const HELP = `Использование:
   oc-pilot deps [опции]
 
-Офлайн-аудит зависимостей npm-проекта. Находит импорты пакетов, которых нет
+Офлайн-аудит зависимостей npm-проекта. Для Python-манифестов команда явно
+сообщает, что аудит этого ecosystem пока не поддерживается, и завершается
+успешно без npm-проверок. Для npm находит импорты пакетов, которых нет
 в package.json (чистая установка упадёт), объявленные но неиспользуемые
 пакеты, зависимости только для тестов в dependencies, дубли по назначению,
 небезопасные спецификации версий и рассинхрон с package-lock.json.
@@ -184,6 +186,11 @@ export async function runDeps(argv: string[]): Promise<number> {
   }
 
   let report = auditDependencies(ctx.cwd, { ignore });
+  if (!report.supported) {
+    if (ctx.flags.json) writeOutput(JSON.stringify(report, null, 2), ctx.flags.output);
+    else writeOutput(`Аудит зависимостей не выполнен: ${report.unsupportedReason ?? "экосистема не поддерживается"}.\n`, ctx.flags.output);
+    return 0;
+  }
   let plan: DependencyFixPlan | undefined;
   let applied = false;
   if (fix) {
