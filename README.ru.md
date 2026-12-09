@@ -1,10 +1,8 @@
 # oc-pilot
 
-## Проверяйте изменения ИИ-агента до того, как они попадут в вашу ветку.
+## Проверяйте изменения ИИ-агента до того, как они попадут в вашу ветку
 
-ИИ-агенты ускоряют разработку, но в diff всё ещё могут попасть секрет, ослабленный тест или рискованное изменение. `oc-pilot` помогает проверить именно изменения, сохранить историю выбранных действий и понять, что ещё требует внимания человека.
-
-Это локальный CLI и MCP-сервер для проверки изменений coding agent до коммита или pull request. Flight Recorder сохраняет выбранные события и checkpoint, а `flight prove` повторяет заданную команду на базе, checkpoint и текущем рабочем дереве.
+В diff, созданном ИИ-агентом, могут затеряться удалённая проверка, секрет или рискованный маршрут. `oc-pilot` проверяет выбранные изменения и сохраняет свидетельства перед коммитом или pull request. Это локальный CLI и MCP-сервер; Flight Recorder записывает выбранные события и checkpoint, а `flight prove` повторяет команду на базе и изменённых деревьях.
 
 [![npm](https://img.shields.io/npm/v/oc-pilot?label=npm)](https://www.npmjs.com/package/oc-pilot)
 [![CI](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml)
@@ -12,24 +10,24 @@
 
 [English](README.md) · [Справочник команд](docs/reference.ru.md) · [Интеграции](docs/integrations.md) · [История изменений](CHANGELOG.md)
 
-**Демо:** `npx -y oc-pilot@0.179.0 demo` · **Проверить diff:** `npx -y oc-pilot@0.179.0 check preflight --staged`
+**Демо:** `npx -y oc-pilot@latest demo` · **Проверить staged diff:** `npx -y oc-pilot@latest check preflight --staged`
 
-### Посмотрите короткую демонстрацию
+### Демонстрация
 
-![Короткая анимированная демонстрация oc-pilot: тест не проходит на базе, проходит на checkpoint, затем показаны ограниченный вывод и read-only MCP. Встроенный пример не является бенчмарком.](assets/oc-pilot-demo.gif)
+![Иллюстративная анимация встроенного демо oc-pilot: проверка падает на базе, проходит на checkpoint, затем показаны preflight и read-only MCP. Это не запись терминала и не бенчмарк.](assets/oc-pilot-demo.gif)
 
 Запустите ту же демонстрацию в отдельном временном Git-репозитории:
 
 ```sh
-npx -y oc-pilot@0.179.0 demo
+npx -y oc-pilot@latest demo
 ```
 
-Разработчики могут запустить `oc-pilot demo` из клона репозитория; для примера нужны Git и Node.js 22+.
+Из исходников: `oc-pilot demo` (требуются Git и Node.js 22+).
 
 Пример примерно за 20 секунд показывает `base: fail → checkpoint: pass → HEAD: pass` и не меняет файлы вашего проекта. Чтобы сразу проверить staged diff:
 
 ```sh
-npx -y oc-pilot@0.179.0 check preflight --staged
+npx -y oc-pilot@latest check preflight --staged
 ```
 
 Добавьте в индекс только изменения, которые хотите проверить. Preflight проверяет выбранный diff, но не заменяет тесты проекта. API-ключ и модель для этих команд не нужны.
@@ -48,26 +46,24 @@ npx -y oc-pilot@0.179.0 check preflight --staged
 
 ## Место в процессе ревью
 
-### Как это встраивается в workflow
+| Подход | Для чего подходит | Что добавляет `oc-pilot` |
+| --- | --- | --- |
+| Ручное ревью | Контекст, продуктовые и архитектурные решения | Повторяемые проверки diff и структурированный отчёт для анализа. |
+| Обычный CI | Запуск настроенных проверок на коммитах | Локальный preflight и MCP для агента; `flight prove` повторяет выбранную команду на записанных деревьях. |
+| `oc-pilot` | Проверка изменений агента до коммита или PR | Работает вместе с ручным ревью и CI, не вместо них. |
 
-| Подход | Проверки по diff | MCP для агента | Повтор одной команды на базе/checkpoint/текущем дереве | Сравнительные метрики скорости или обнаружения |
-| --- | --- | --- | --- | --- |
-| Ручное ревью | Зависят от ревьюера и чек-листа | Нет | Обычно вручную | Здесь не измерялись |
-| Обычный CI | Заданы конфигурацией проекта | Сам по себе нет | Обычно проверяет настроенные коммиты и jobs, а не claim Flight Recorder | Здесь не измерялись |
-| `oc-pilot` | Локальный preflight для выбранного diff | Да: compact/full, read-only | Да, через `flight prove` | Не публиковались; сравнительных бенчмарков нет |
-
-Это сравнение сценариев работы, а не утверждение, что `oc-pilot` заменяет человеческое ревью или CI. Встроенный `demo` показывает один искусственный переход fail-to-pass, а не скорость работы или точность поиска уязвимостей.
+Сравнительные бенчмарки скорости и обнаружения уязвимостей не публиковались. Встроенный `demo` показывает один синтетический сценарий fail-to-pass, а не бенчмарк. `oc-pilot` дополняет ручное ревью и CI, но не заменяет их.
 
 ## Рекомендуемые GitHub topics
 
 `ai`, `code-review`, `mcp`, `developer-tools`, `code-quality`, `security`, `cli`.
 
-## Момент доказательства
+## Проверка утверждения об исправлении
 
 Фраза агента «исправлено» — это утверждение. `oc-pilot` может выполнить одну и ту же команду на базовом коммите, сохранённых checkpoint и текущем рабочем дереве, а затем показать переход от красного результата к зелёному.
 
 ```sh
-npx -y oc-pilot@0.179.0 flight prove \
+npx -y oc-pilot@latest flight prove \
   --claim "регрессия исправлена" \
   -- node --test test/regression.test.mjs
 ```
@@ -78,22 +74,22 @@ npx -y oc-pilot@0.179.0 flight prove \
 
 Чтобы показать реальную регрессию, сначала закоммитьте тест, который падает на багнутом коде, затем запустите recorder с этого чистого коммита, внесите фикс, создайте checkpoint и выполните `flight prove`. В примере используется встроенный тестовый runner Node.js. В других проектах команда проверки и её зависимости должны быть доступны также в detached worktree, созданных для replay. Если запустить recorder уже после фикса или просто назвать checkpoint `before-fix`, корректного baseline не получится.
 
-## Быстрый старт
+## Быстрый старт: демо и проверка diff
 
-Установите опубликованную версию из npm — `0.179.0`:
+Запустите демонстрацию, используя последнюю опубликованную версию:
 
 ```sh
-npx -y oc-pilot@0.179.0 demo
+npx -y oc-pilot@latest demo
 ```
 
-Разработчики могут запустить `oc-pilot demo` из клона репозитория. Для просмотра справки используйте `npx -y oc-pilot@0.179.0 --help`.
+Разработчики могут запустить `oc-pilot demo` из клона репозитория. Для просмотра справки выполните `npx -y oc-pilot@latest --help`.
 
 Быстрая проверка показывает **AI Hygiene Score**, до трёх проблем и одну рекомендуемую следующую команду. Она анализирует отслеживаемые изменения относительно `HEAD`, а до первого коммита — только staged-изменения. Тесты не запускаются. Для пустого или слишком большого diff оценка не рассчитывается.
 
 Для проверки staged diff:
 
 ```sh
-npx -y oc-pilot@0.179.0 check preflight --staged
+npx -y oc-pilot@latest check preflight --staged
 ```
 
 Добавьте в индекс только файлы, которые готовы проверять. `--staged` видит только индекс; preflight не заменяет тестовый набор проекта.
@@ -102,16 +98,16 @@ npx -y oc-pilot@0.179.0 check preflight --staged
 
 ```sh
 # Проверить незастейдженные отслеживаемые изменения
-npx -y oc-pilot@0.179.0 check preflight --unstaged
+npx -y oc-pilot@latest check preflight --unstaged
 
 # Проверить ветку относительно main
-npx -y oc-pilot@0.179.0 check preflight --base main
+npx -y oc-pilot@latest check preflight --base main
 
 # Запустить демонстрацию в отдельном временном репозитории
-npx -y oc-pilot@0.179.0 demo
+npx -y oc-pilot@latest demo
 ```
 
-Примеры используют опубликованную версию `0.179.0`. При обновлении фиксируйте версию, которую проверила ваша команда.
+Все примеры `npx` используют `@latest` и запускают последнюю опубликованную npm-версию. Для воспроизводимой сборки замените `@latest` на версию, проверенную вашей командой.
 
 ## Security-проверки и тесты
 
@@ -146,7 +142,7 @@ npx -y oc-pilot@0.179.0 demo
 Патч от модели сначала можно посмотреть, не применяя:
 
 ```sh
-npx -y oc-pilot@0.179.0 fix patch --staged
+npx -y oc-pilot@latest fix patch --staged
 ```
 
 Перед применением внимательно проверьте diff патча. Для справки по флагам используйте [каталог команд](docs/reference.ru.md).
@@ -169,6 +165,8 @@ npx -y oc-pilot@0.179.0 fix patch --staged
 
 `oc-pilot-mcp` предоставляет инструменты через stdio. Начинайте с `--read-only` и явно задавайте каталог проекта.
 
+В примерах используется `@latest`, чтобы новая настройка получала текущую npm-версию. После обновления перезапустите или переподключите MCP-сервер, если клиент держит процесс запущенным.
+
 Компактный профиль объявляет шесть инструментов: `check`, `review`, `scan`, `test_guard`, `boundaries` и `flight_prove`. Для полного каталога используйте `--mcp-profile=full`. Выбор профиля сам по себе не выдаёт права на запись.
 
 ### Cursor
@@ -180,7 +178,7 @@ npx -y oc-pilot@0.179.0 fix patch --staged
   "mcpServers": {
     "oc-pilot": {
       "command": "npx",
-      "args": ["-y", "oc-pilot@0.179.0", "mcp", "--read-only", "--cwd", "/absolute/path/to/project"]
+      "args": ["-y", "oc-pilot@latest", "mcp", "--read-only", "--cwd", "/absolute/path/to/project"]
     }
   }
 }
@@ -191,7 +189,7 @@ npx -y oc-pilot@0.179.0 fix patch --staged
 Из каталога репозитория:
 
 ```sh
-claude mcp add oc-pilot -- npx -y oc-pilot@0.179.0 mcp --read-only --cwd .
+claude mcp add oc-pilot -- npx -y oc-pilot@latest mcp --read-only --cwd .
 claude mcp list
 ```
 
@@ -206,7 +204,7 @@ claude mcp list
     "servers": {
       "oc-pilot": {
         "type": "local",
-        "command": ["npx", "-y", "oc-pilot@0.179.0", "mcp", "--read-only", "--cwd", "."]
+        "command": ["npx", "-y", "oc-pilot@latest", "mcp", "--read-only", "--cwd", "."]
       }
     }
   }
@@ -215,24 +213,42 @@ claude mcp list
 
 Другие клиенты, HTTP-транспорт и настройки CI описаны в [руководстве по интеграциям](docs/integrations.md).
 
+## Установка и обновление
+
+Установите последнюю опубликованную версию или обновите зависимость проекта и lockfile:
+
+```sh
+npm install --save-dev oc-pilot@latest
+```
+
+`npm update oc-pilot` обновит установленную версию только в пределах диапазона, уже заданного в `package.json`.
+
+Для разового запуска без добавления зависимости:
+
+```sh
+npx -y oc-pilot@latest check preflight --staged
+```
+
+В CI храните lockfile и обновляйте его осознанно, чтобы сборки оставались воспроизводимыми.
+
 ## Receipts и Flight Recorder
 
 Receipt сохраняет сведения о проверках и состоянии изменения. Подпись подтверждает авторство подписанного содержимого при корректной проверке ключа, но не доказывает, что тесты достаточны или система безопасна.
 
 ```sh
-npx -y oc-pilot@0.179.0 receipt --staged
-npx -y oc-pilot@0.179.0 receipt --verify
+npx -y oc-pilot@latest receipt --staged
+npx -y oc-pilot@latest receipt --verify
 ```
 
 Flight Recorder ведёт локальную хеш-цепочку событий. Он может записывать команды и заметки, создавать контрольные точки рабочего дерева, повторять checkpoint в отдельном worktree и экспортировать redacted bundle.
 
 ```sh
-npx -y oc-pilot@0.179.0 flight start --name "review agent change"
-npx -y oc-pilot@0.179.0 flight checkpoint --label before-fix
-npx -y oc-pilot@0.179.0 flight exec -- npm test
-npx -y oc-pilot@0.179.0 flight checkpoint --label after-fix
-npx -y oc-pilot@0.179.0 flight end
-npx -y oc-pilot@0.179.0 flight export
+npx -y oc-pilot@latest flight start --name "review agent change"
+npx -y oc-pilot@latest flight checkpoint --label before-review
+npx -y oc-pilot@latest flight exec -- npm test
+npx -y oc-pilot@latest flight checkpoint --label after-review
+npx -y oc-pilot@latest flight end
+npx -y oc-pilot@latest flight export
 ```
 
 Журнал подтверждает целостность записанных событий, но не может автоматически захватить действия каждого внешнего агента или доказать поведение production-системы.
