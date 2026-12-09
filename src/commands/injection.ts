@@ -24,7 +24,7 @@ Unicode-символы, CSS-спрятанный текст и base64-полез
 
 Опции:
       --fail-on <high|medium|low>  порог exit 1 (по умолчанию high)
-      --fix                        удалить невидимые Unicode-символы
+      --fix                        удалить выбранные невидимые Unicode-символы (требует --include)
       --include <glob>             сканировать только совпавшие пути
       --exclude <glob>             исключить пути
       --max-files <n>              лимит файлов (по умолчанию 3000)
@@ -62,6 +62,7 @@ export async function runInjection(argv: string[]): Promise<number> {
   if (asBoolean(values, "fix")) {
     const fixed = fixInjection(ctx.cwd, options);
     log.success(`Очищено файлов: ${String(fixed.files)}, удалено символов: ${String(fixed.removed)}.`);
+    for (const file of fixed.changedFiles) log.info(`Изменён файл: ${file}`);
   }
 
   const report = scanInjection(ctx.cwd, options);

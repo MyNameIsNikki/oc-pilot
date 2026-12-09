@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.181.0
+
+- Reduce hidden-Unicode false positives by exempting emoji joiners and a leading BOM, lower uncontextualized findings to low, and require explicit file selection before destructive cleanup.
+- Full test suite: 1014 passed, 5 platform-specific skips; version 0.181.0.
+
 ## 0.180.0
 
 - Extend the lightweight AQL code graph with Python, Go and Rust declaration/import matchers; report skipped source extensions in text and JSON, and document the supported scope.

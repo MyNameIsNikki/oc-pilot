@@ -40,6 +40,7 @@ export interface InjectionOptions {
 export interface InjectionFixResult {
   files: number;
   removed: number;
+  changedFiles: string[];
 }
 
 const MAX_FILE_BYTES = 256_000;
@@ -157,7 +158,8 @@ const RULES: Rule[] = [
   },
 ];
 
-const HIDDEN_UNICODE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/u;
+const HIDDEN_UNICODE = /[\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/u;
+const HIDDEN_UNICODE_GLOBAL = new RegExp(HIDDEN_UNICODE.source, "gu");
 const HIDDEN_CSS =
   /(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0|color\s*:\s*transparent|opacity\s*:\s*0|left\s*:\s*-\d{3,}px)/i;
 const INSTRUCTION_WORDS =
@@ -269,12 +271,15 @@ function scanText(file: string, text: string): InjectionFinding[] {
       }
     }
 
-    if (HIDDEN_UNICODE.test(line)) {
+    const suspiciousUnicode = [...line.matchAll(new RegExp(HIDDEN_UNICODE.source, "gu"))]
+      .filter((match) => !(match.index === 0 && at === 0 && match[0] === "\uFEFF"));
+    if (suspiciousUnicode.length > 0) {
+      const window = lines.slice(Math.max(0, at - 2), Math.min(lines.length, at + 3)).join(" ");
       findings.push({
         file,
         line: lineNo,
         kind: "hidden-unicode",
-        severity: "high",
+        severity: INSTRUCTION_WORDS.test(window) ? "high" : "low",
         rule: "hidden-unicode",
         evidence: safeEvidence(line),
       });
@@ -322,7 +327,8 @@ function scanText(file: string, text: string): InjectionFinding[] {
 
 export function stripInvisible(text: string): { text: string; removed: number } {
   let removed = 0;
-  const clean = text.replace(new RegExp(HIDDEN_UNICODE.source, "gu"), () => {
+  const clean = text.replace(HIDDEN_UNICODE_GLOBAL, (char, offset: number) => {
+    if (char === "\uFEFF" && offset === 0) return char;
     removed += 1;
     return "";
   });
@@ -387,12 +393,19 @@ export function renderInjection(report: InjectionReport): string {
 }
 
 export function fixInjection(cwd: string, options: InjectionOptions = {}): InjectionFixResult {
+  if (!options.include || options.include.length === 0) {
+    throw new PilotError("Для --fix требуется --include", {
+      hint: "Сначала проверьте файлы сканированием, затем укажите точный путь или glob в --include.",
+      exitCode: 2,
+    });
+  }
   const limit = Math.max(1, Math.min(MAX_FILES, options.maxFiles ?? MAX_FILES));
   const files = listFiles(cwd, limit)
     .filter((file) => !pathMatches(file, options.exclude))
     .filter((file) => (options.include && options.include.length > 0 ? pathMatches(file, options.include) : true));
   let fixed = 0;
   let removed = 0;
+  const changedFiles: string[] = [];
   for (const file of files) {
     const full = resolve(cwd, file);
     if (!existsSync(full)) continue;
@@ -404,9 +417,10 @@ export function fixInjection(cwd: string, options: InjectionOptions = {}): Injec
       writeFileSync(full, clean.text, "utf8");
       fixed += 1;
       removed += clean.removed;
+      changedFiles.push(file);
     }
   }
-  return { files: fixed, removed };
+  return { files: fixed, removed, changedFiles };
 }
 
 export function severityAtLeast(value: InjectionSeverity, threshold: InjectionSeverity): boolean {
