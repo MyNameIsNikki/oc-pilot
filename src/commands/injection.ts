@@ -3,13 +3,13 @@ import { fixInjection, parseInjectionSeverity, renderInjection, scanInjection, s
 import { writeOutput } from "../core/io.js";
 import { log } from "../core/log.js";
 import { COMMON_HELP, parseCommandArgs, resolveContext, withCommon, type OptionSpec } from "../core/options.js";
-import { asBoolean, asString } from "../core/parse.js";
+import { asBoolean, asString, type ArgsValues } from "../core/parse.js";
 
 const OPTIONS: OptionSpec = withCommon({
   fix: { type: "boolean" },
   "fail-on": { type: "string" },
-  include: { type: "string" },
-  exclude: { type: "string" },
+  include: { type: "string", multiple: true },
+  exclude: { type: "string", multiple: true },
   "max-files": { type: "string" },
 });
 
@@ -25,8 +25,8 @@ Unicode-символы, CSS-спрятанный текст и base64-полез
 Опции:
       --fail-on <high|medium|low>  порог exit 1 (по умолчанию high)
       --fix                        удалить выбранные невидимые Unicode-символы (требует --include)
-      --include <glob>             сканировать только совпавшие пути
-      --exclude <glob>             исключить пути
+      --include <glob>             сканировать только совпавшие пути; можно повторять или перечислять через запятую
+      --exclude <glob>             исключить пути; можно повторять или перечислять через запятую
       --max-files <n>              лимит файлов (по умолчанию 3000)
 ${COMMON_HELP}
 
@@ -44,6 +44,20 @@ function parseMaxFiles(raw: string | undefined): number | undefined {
   return Math.floor(value);
 }
 
+function parsePathPatterns(values: ArgsValues, key: "include" | "exclude"): string[] | undefined {
+  const raw = values[key];
+  if (raw === undefined) return undefined;
+  const valuesList = Array.isArray(raw) ? raw : [raw];
+  const patterns = valuesList.flatMap((value) => {
+    if (typeof value !== "string") throw new PilotError(`Опция --${key} ожидает значение`, { exitCode: 2 });
+    return value.split(",").map((pattern) => pattern.trim()).filter(Boolean);
+  });
+  if (patterns.length === 0) {
+    throw new PilotError(`Не заданы шаблоны для --${key}`, { hint: "Укажите один или несколько путей/glob.", exitCode: 2 });
+  }
+  return [...new Set(patterns)];
+}
+
 export async function runInjection(argv: string[]): Promise<number> {
   const { values } = parseCommandArgs(argv, OPTIONS);
   if (asBoolean(values, "help")) {
@@ -53,8 +67,8 @@ export async function runInjection(argv: string[]): Promise<number> {
 
   const ctx = resolveContext(values);
   const options = {
-    include: asString(values, "include") ? [asString(values, "include")!] : undefined,
-    exclude: asString(values, "exclude") ? [asString(values, "exclude")!] : undefined,
+    include: parsePathPatterns(values, "include"),
+    exclude: parsePathPatterns(values, "exclude"),
     maxFiles: parseMaxFiles(asString(values, "max-files")),
   };
   const threshold = parseInjectionSeverity(asString(values, "fail-on"));

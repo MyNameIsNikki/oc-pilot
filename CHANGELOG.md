@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.183.0
+
+- Accept repeated and comma-separated --include/--exclude patterns in injection, with matching help and regression coverage.
+- Full test suite: 1021 passed, 5 platform-specific skips; version 0.183.0.
+
 ## 0.182.0
 
 - Scope preflight injection scans to changed files by default, provide explicit whole-repository and path filters, and report the effective scope.
