@@ -28,6 +28,28 @@ const DIFF = [
   "",
 ].join("\n");
 
+test("blank context lines and +++ added lines still advance line counters", () => {
+  const dir = makeRepo();
+  try {
+    const diff = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -1,3 +1,6 @@",
+      " export const a = 1;",
+      "",
+      "+++ callout",
+      '+import { b } from "./b";',
+      "",
+    ].join("\n");
+    const report = analyzeArchDiff(dir, diff);
+    assert.equal(report.added.length, 1);
+    assert.equal(report.added[0]?.line, 4);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("analyzeArchDiff reports added and removed internal imports", () => {
   const dir = makeRepo();
   try {

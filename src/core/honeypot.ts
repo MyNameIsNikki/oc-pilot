@@ -120,7 +120,7 @@ export function readHoneypotManifest(cwd: string): HoneypotManifest | undefined 
   const path = manifestPath(cwd);
   if (!existsSync(path)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as HoneypotManifest;
+    const parsed = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as HoneypotManifest;
     if (parsed.version !== 1 || !Array.isArray(parsed.entries)) return undefined;
     return parsed;
   } catch {

@@ -4,7 +4,22 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { analyzeAutopsy, renderAutopsy } from "./autopsy.js";
+import { addedLinesByFile, analyzeAutopsy, renderAutopsy } from "./autopsy.js";
+
+test("added lines starting with +++ do not drift line numbers", () => {
+  const diff = [
+    "diff --git a/src/app.ts b/src/app.ts",
+    "--- a/src/app.ts",
+    "+++ b/src/app.ts",
+    "@@ -1,2 +1,4 @@",
+    " const a = 1;",
+    "+++ callout",
+    "+doWork();",
+    "",
+  ].join("\n");
+  const map = addedLinesByFile(diff);
+  assert.deepEqual([...(map.get("src/app.ts") ?? [])].sort((a, b) => a - b), [2, 3]);
+});
 
 function git(args: string[], cwd: string): string {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });

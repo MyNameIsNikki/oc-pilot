@@ -79,13 +79,17 @@ export function extractEnvReferences(diff: string): EnvReference[] {
   for (const block of splitDiffBlocks(diff)) {
     if (block.path === "(diff)" || block.path === "(unknown)") continue;
     let newLine = 0;
+    let inHunk = false;
     for (const line of block.text.split(/\r?\n/)) {
       const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
       if (hunk?.[1]) {
         newLine = Number.parseInt(hunk[1], 10);
+        inHunk = true;
         continue;
       }
-      if (line.startsWith("+++") || line.startsWith("---")) continue;
+      // File headers appear only before the first hunk of the block; inside a
+      // hunk a line starting with "+++" is genuine added content.
+      if (!inHunk && (line.startsWith("+++") || line.startsWith("---"))) continue;
       if (line.startsWith("+")) {
         const added = line.slice(1);
         for (const { source, regex } of PATTERNS) {

@@ -22,6 +22,19 @@ function fixture(): { dir: string; reviewPath: string; cleanup: () => void } {
   return { dir, reviewPath, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
+test("replay tolerates a BOM in the saved review file", () => {
+  const { dir, reviewPath, cleanup } = fixture();
+  try {
+    const original = readFileSync(reviewPath, "utf8");
+    writeFileSync(reviewPath, `\uFEFF${original}`, "utf8");
+    const out = join(dir, "out.json");
+    assert.equal(runReplay(["--cwd", dir, "--in", reviewPath, "--format", "json", "-o", out]), 0);
+    assert.equal((JSON.parse(readFileSync(out, "utf8")) as { findings: unknown[] }).findings.length, 2);
+  } finally {
+    cleanup();
+  }
+});
+
 test("replay writes the saved review as JSON", () => {
   const { dir, reviewPath, cleanup } = fixture();
   try {

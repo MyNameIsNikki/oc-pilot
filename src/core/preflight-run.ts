@@ -134,7 +134,7 @@ export function collectPreflightInput(
   const changedInjectionFiles = data.changedFiles.map((file) => relative(cwd, resolve(cwd, file)).split(sep).join("/"));
   const injectionInclude = options.injectionWholeRepo
     ? includeFilters
-    : filterInjectionPaths(changedInjectionFiles, includeFilters);
+    : [...new Set([...changedInjectionFiles, ...(includeFilters ?? [])])];
   const injectionExclude = options.injectionExclude;
   const scopedInjectionFiles = injectionInclude === undefined ? undefined : filterInjectionPaths(injectionInclude, injectionExclude);
   return {
@@ -151,7 +151,7 @@ export function collectPreflightInput(
     slopSkip,
     honeypot: disabled.includes("honeypot") ? null : detectHoneypotTriggers(cwd, data.diff, data.changedFiles),
     injection: disabled.includes("injection") ? null : scopedInjectionFiles !== undefined && scopedInjectionFiles.length === 0
-      ? { files: 0, findings: [], counts: { high: 0, medium: 0, low: 0 }, summary: "В выбранном scope файлов нет.", content: "Injection scan: 0 file(s), 0 finding(s)\nВ выбранном scope файлов нет.\n" }
+      ? { files: 0, skipped: 0, findings: [], counts: { high: 0, medium: 0, low: 0 }, summary: "В выбранном scope файлов нет.", content: "Injection scan: 0 file(s), 0 finding(s)\nВ выбранном scope файлов нет.\n" }
       : scanInjection(cwd, { include: injectionInclude, exclude: injectionExclude }),
     injectionScope: {
       mode: options.injectionWholeRepo ? "whole-repo" : "diff",

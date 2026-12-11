@@ -86,6 +86,23 @@ test("buildDiffFacts extracts files, tests, dependencies and changed lines", () 
   assert.ok(facts.addedLines.some((line) => line.path === "src/app.ts" && line.line === 2));
 });
 
+test("removed lines starting with -- are still collected inside hunks", () => {
+  const diff = [
+    "diff --git a/config.yml b/config.yml",
+    "--- a/config.yml",
+    "+++ b/config.yml",
+    "@@ -1,2 +1,1 @@",
+    " keep: true",
+    "---",
+    "-footer: gone",
+  ].join("\n");
+  const facts = buildDiffFacts(diff);
+  assert.deepEqual(facts.changedLines.filter((line) => line.kind === "removed").map((line) => line.text), [
+    "--",
+    "footer: gone",
+  ]);
+});
+
 test("checkClaim supports, contradicts and leaves claims unverifiable", () => {
   const facts = buildDiffFacts(FULL_DIFF);
   assert.equal(checkClaim(claim("test-added", "adds a regression test"), facts).status, "supported");

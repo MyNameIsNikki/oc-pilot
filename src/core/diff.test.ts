@@ -63,6 +63,14 @@ test("parseGitPath handles quoted paths", async () => {
   assert.equal(parseGitPath("b/src/plain.ts"), "src/plain.ts");
 });
 
+test("parseGitPath decodes octal escapes as UTF-8 byte sequences", async () => {
+  const { parseGitPath } = await import("./diff.js");
+  assert.equal(parseGitPath('"b/docs/caf\\303\\251.md"'), "docs/café.md");
+  assert.equal(parseGitPath('"b/src/emoji\\360\\237\\231\\202.md"'), "src/emoji🙂.md");
+  assert.equal(parseGitPath('"b/src/escaped\\\\name.ts"'), "src/escaped/name.ts");
+  assert.equal(parseGitPath('"b/src/tab\\there.ts"'), "src/tab\there.ts");
+});
+
 test("truncateDiff respects the budget and keeps every file header", () => {
   const big = Array.from({ length: 4 }, (_, file) =>
     [

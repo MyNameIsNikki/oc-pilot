@@ -128,7 +128,7 @@ function readMeta(dir: string): SnapshotMeta {
     throw new PilotError(`Повреждённый снимок: нет meta.json (${dir})`);
   }
   try {
-    return JSON.parse(readFileSync(metaPath, "utf8")) as SnapshotMeta;
+    return JSON.parse(readFileSync(metaPath, "utf8").replace(/^\uFEFF/, "")) as SnapshotMeta;
   } catch {
     throw new PilotError(`Не удалось прочитать meta.json снимка (${dir})`);
   }

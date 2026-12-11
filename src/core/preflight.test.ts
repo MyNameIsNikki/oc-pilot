@@ -61,7 +61,7 @@ function input(overrides: Partial<PreflightInput> = {}): PreflightInput {
     weaknesses: [],
     slop: { report: slopReport(45), delta: slopDelta(2) },
     honeypot: { deployed: true, entries: [], triggers: [] },
-    injection: { files: 1, findings: [], counts: { high: 0, medium: 0, low: 0 }, summary: "Prompt-injection не найдено.", content: "" },
+    injection: { files: 1, skipped: 0, findings: [], counts: { high: 0, medium: 0, low: 0 }, summary: "Prompt-injection не найдено.", content: "" },
     ...overrides,
   };
 }
@@ -138,6 +138,7 @@ test("a high prompt-injection finding fails preflight", () => {
     input({
       injection: {
         files: 1,
+        skipped: 0,
         findings: [
           {
             file: "README.md",

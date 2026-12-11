@@ -72,16 +72,23 @@ export async function runInjection(argv: string[]): Promise<number> {
     maxFiles: parseMaxFiles(asString(values, "max-files")),
   };
   const threshold = parseInjectionSeverity(asString(values, "fail-on"));
+  let fixResult: ReturnType<typeof fixInjection> | undefined;
 
   if (asBoolean(values, "fix")) {
     const fixed = fixInjection(ctx.cwd, options);
+    if (fixed.files === 0) {
+      log.warn("Включению --fix не соответствует ни один текстовый файл — нечего очищать.");
+    }
     log.success(`Очищено файлов: ${String(fixed.files)}, удалено символов: ${String(fixed.removed)}.`);
+    if (fixed.skipped > 0) log.info(`Пропущено файлов: ${String(fixed.skipped)} (слишком большие или неподдерживаемые).`);
     for (const file of fixed.changedFiles) log.info(`Изменён файл: ${file}`);
+    fixResult = fixed;
   }
 
   const report = scanInjection(ctx.cwd, options);
+  const payload = fixResult ? { ...report, fix: fixResult } : report;
   if (ctx.flags.json) {
-    const wrote = writeOutput(JSON.stringify(report, null, 2), ctx.flags.output);
+    const wrote = writeOutput(JSON.stringify(payload, null, 2), ctx.flags.output);
     if (wrote) log.success(`Отчёт сохранён: ${wrote}`);
   } else {
     const wrote = writeOutput(renderInjection(report), ctx.flags.output);

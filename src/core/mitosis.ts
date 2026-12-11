@@ -99,8 +99,16 @@ function dirKey(path: string): string {
 function statsOf(text: string): { additions: number; deletions: number } {
   let additions = 0;
   let deletions = 0;
+  let inHunk = false;
   for (const raw of text.split(/\r?\n/)) {
-    if (raw.startsWith("+++") || raw.startsWith("---")) continue;
+    if (raw.startsWith("diff --git ")) inHunk = false;
+    if (/^@@ /.test(raw)) {
+      inHunk = true;
+      continue;
+    }
+    // File headers appear only before the first hunk of each block; inside a
+    // hunk a line starting with "+++" is genuine added content.
+    if (!inHunk && (raw.startsWith("+++") || raw.startsWith("---"))) continue;
     if (raw.startsWith("+")) additions += 1;
     else if (raw.startsWith("-")) deletions += 1;
   }

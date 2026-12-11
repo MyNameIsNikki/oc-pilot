@@ -132,7 +132,7 @@ interface SetupOptions {
 function readJson(path: string, force: boolean): JsonObject {
   if (!existsSync(path)) return {};
   try {
-    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error("root value is not an object");
     }

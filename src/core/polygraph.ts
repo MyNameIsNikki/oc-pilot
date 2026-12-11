@@ -307,7 +307,6 @@ function collectRemovedLines(diff: string): PolygraphChangedLine[] {
         continue;
       }
       if (!inHunk) continue;
-      if (raw.startsWith("---") || raw.startsWith("+++")) continue;
       if (raw.startsWith("-")) removed.push({ path: block.path, text: raw.slice(1), kind: "removed" });
     }
   }

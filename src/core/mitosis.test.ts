@@ -66,6 +66,22 @@ function makeRepo(): { dir: string; diff: string } {
   return { dir, diff: git(["diff"], dir) };
 }
 
+test("added lines starting with +++ are counted as additions", () => {
+  const diff = [
+    "diff --git a/src/app.ts b/src/app.ts",
+    "--- a/src/app.ts",
+    "+++ b/src/app.ts",
+    "@@ -1,2 +1,4 @@",
+    " const a = 1;",
+    "+++ callout",
+    "+const b = 2;",
+    "",
+  ].join("\n");
+  const plan = buildMitosisPlan(diff);
+  assert.equal(plan.additions, 2);
+  assert.equal(plan.deletions, 0);
+});
+
 test("buildMitosisPlan groups by directory with config and docs apart", () => {
   const plan = buildMitosisPlan(PLAN_DIFF, { strategy: "dir" });
   assert.equal(plan.files, 5);

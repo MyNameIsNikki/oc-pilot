@@ -58,6 +58,25 @@ test("extractChangedSymbols reports added and removed declarations", () => {
   assert.equal(byName.get("refund")?.line, 5);
 });
 
+test("blank context lines still advance the line counter", () => {
+  const diff = [
+    "diff --git a/src/wallet.ts b/src/wallet.ts",
+    "--- a/src/wallet.ts",
+    "+++ b/src/wallet.ts",
+    "@@ -1,3 +1,5 @@",
+    " export function charge(amount: number) {",
+    "",
+    "+export function refund(amount: number) {",
+    "+  return amount;",
+    "+}",
+  ].join("\n");
+
+  const symbols = extractChangedSymbols(diff);
+  const refund = symbols.find((symbol) => symbol.name === "refund");
+  assert.ok(refund, "added declaration is tracked");
+  assert.equal(refund?.line, 3);
+});
+
 test("extractChangedSymbols filters generic names", () => {
   const diff = [
     "+++ b/src/app.ts",
@@ -72,6 +91,20 @@ test("extractChangedSymbols filters generic names", () => {
     symbols.map((symbol) => symbol.name),
     ["collectInvoices"],
   );
+});
+
+test("untracked .oc-pilot state files do not produce references", () => {
+  const dir = makeRepo();
+  try {
+    mkdirSync(join(dir, ".oc-pilot", "receipts"), { recursive: true });
+    writeFileSync(join(dir, ".oc-pilot", "receipts", "receipt.json"), '{"note": "charge(10) was approved"}\n');
+
+    const report = analyzeImpact(dir, DIFF, ["src/wallet.ts"]);
+    assert.ok(report.references.every((reference) => !reference.file.startsWith(".oc-pilot")));
+    assert.ok(report.scannedFiles > 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("analyzeImpact finds call sites outside the changed files", () => {

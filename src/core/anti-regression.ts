@@ -89,18 +89,22 @@ export function addedLines(diff: string): AddedLine[] {
     if (block.path === "(diff)" || block.path === "(unknown)") continue;
     if (!isCodeFile(block.path) || isTestFile(block.path) || isGeneratedPath(block.path)) continue;
     let newLine = 0;
+    let inHunk = false;
     for (const raw of block.text.split(/\r?\n/)) {
       const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
       if (hunk) {
         newLine = Number(hunk[1]);
+        inHunk = true;
         continue;
       }
-      if (raw.startsWith("+++") || raw.startsWith("---")) continue;
+      // File headers appear only before the first hunk of the block; inside a
+      // hunk a line starting with "+++" is genuine added content.
+      if (!inHunk && (raw.startsWith("+++") || raw.startsWith("---"))) continue;
       if (raw.startsWith("+")) {
         const text = raw.slice(1);
         if (interesting(text)) lines.push({ file: block.path, line: newLine, text: normalize(text) });
         newLine += 1;
-      } else if (raw.startsWith(" ")) {
+      } else if (raw === "" || raw.startsWith(" ")) {
         newLine += 1;
       }
     }
@@ -126,12 +130,21 @@ export function deletedLines(cwd: string, file: string, options: AntiRegressionO
 
   const deleted = new Map<string, RegressionCommit>();
   let commit: RegressionCommit | undefined;
+  let inHunk = false;
   for (const raw of result.stdout.split(/\r?\n/)) {
     if (raw.startsWith(RECORD)) {
       commit = parseCommit(raw.slice(1));
+      inHunk = false;
       continue;
     }
-    if (!commit || !raw.startsWith("-") || raw.startsWith("---")) continue;
+    if (/^@@ /.test(raw)) {
+      inHunk = true;
+      continue;
+    }
+    if (!commit || !raw.startsWith("-")) continue;
+    // File headers appear only before the first hunk; inside a hunk a line
+    // starting with `---` is a genuine removal.
+    if (!inHunk && raw.startsWith("---")) continue;
     const text = normalize(raw.slice(1));
     if (!interesting(text)) continue;
     if (!deleted.has(text)) deleted.set(text, commit);

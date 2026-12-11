@@ -107,13 +107,17 @@ export function analyzeMockLeaks(diff: string): MockLeakReport {
     if (!isCodeFile(block.path) || isTestFile(block.path) || isGeneratedPath(block.path)) continue;
 
     let newLine = 0;
+    let inHunk = false;
     for (const line of block.text.split(/\r?\n/)) {
       const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
       if (hunk) {
         newLine = Number(hunk[1]);
+        inHunk = true;
         continue;
       }
-      if (line.startsWith("+++") || line.startsWith("---")) continue;
+      // File headers appear only before the first hunk of the block; inside a
+      // hunk a line starting with "+++" is genuine added content.
+      if (!inHunk && (line.startsWith("+++") || line.startsWith("---"))) continue;
       if (line.startsWith("+")) {
         const text = line.slice(1);
         for (const rule of RULES) {

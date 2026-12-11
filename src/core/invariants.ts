@@ -147,7 +147,7 @@ function readCacheFile(cwd: string): CacheFile | undefined {
   const path = cachePath(cwd);
   if (!path || !existsSync(path)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as CacheFile;
+    const parsed = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as CacheFile;
     if (parsed.version !== CACHE_VERSION || typeof parsed.entries !== "object") return undefined;
     return parsed;
   } catch {

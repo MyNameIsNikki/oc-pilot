@@ -108,7 +108,7 @@ export const SAMPLE_POLICY: WardenPolicy = {
 export function parseWardenPolicy(text: string): WardenPolicy | undefined {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
     return undefined;
   }

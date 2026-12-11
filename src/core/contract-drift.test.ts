@@ -50,6 +50,35 @@ test("analyzeContractDrift flags optional-to-required and type changes", () => {
   }
 });
 
+test("analyzeContractDrift counts added +++ lines inside hunks", () => {
+  const dir = makeRepo({
+    "src/types.ts": "export interface User {\n  email: string;\n  age: string;\n  role: string;\n}\n",
+    "src/consumer.ts": "export function notify(user: User) {\n  return user.email;\n}\n",
+  });
+  const diff = [
+    "diff --git a/src/types.ts b/src/types.ts",
+    "--- a/src/types.ts",
+    "+++ b/src/types.ts",
+    "@@ -1,4 +1,5 @@",
+    " export interface User {",
+    "+++ callout",
+    "-  email?: string;",
+    "+  email: string;",
+    "   age: string;",
+    "   role: string;",
+    " }",
+    "",
+  ].join("\n");
+  try {
+    const report = analyzeContractDrift(dir, diff, ["src/types.ts"]);
+    const email = report.findings.find((finding) => finding.field === "email");
+    assert.ok(email);
+    assert.equal(email.line, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("analyzeContractDrift flags a removed field that is still used", () => {
   const dir = makeRepo({
     "src/types.ts": "export interface Account {\n  id: string;\n  role: string;\n}\n",

@@ -47,6 +47,26 @@ test("scanDiff detects added secrets with correct line numbers", () => {
   assert.ok(!result.redacted.includes("hunter2hunter2"));
 });
 
+test("scanDiff counts blank context lines in line numbers", () => {
+  const diff = [
+    "diff --git a/config.ts b/config.ts",
+    "--- a/config.ts",
+    "+++ b/config.ts",
+    "@@ -1,4 +1,4 @@",
+    " const before = true;",
+    "",
+    `+const aws = "${AWS_KEY}";`,
+    " const after = true;",
+  ].join("\n");
+
+  const result = scanDiff(diff);
+  assert.equal(result.findings.length, 1);
+  assert.deepEqual(
+    result.findings.map((finding) => [finding.line, finding.kind]),
+    [[3, "AWS Access Key ID"]],
+  );
+});
+
 test("scanDiff ignores removed lines and placeholders", () => {
   const diff = [
     "diff --git a/config.ts b/config.ts",

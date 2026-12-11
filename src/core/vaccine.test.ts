@@ -39,6 +39,10 @@ function makeRepo(): { dir: string; bug: string; fix: string } {
   return { dir, bug, fix };
 }
 
+function removeRepo(dir: string): void {
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
 function hypothesis(assertion: string): VaccineHypothesis {
   return {
     test: [
@@ -70,7 +74,7 @@ test("verifyVaccine accepts a test that fails on the bug and passes on the fix",
     assert.match(result.summary, /\[VACCINE VERIFIED\]/);
     assert.ok(result.bugOutput && result.fixOutput);
   } finally {
-    rmSync(repo.dir, { recursive: true, force: true });
+    removeRepo(repo.dir);
   }
 });
 
@@ -85,7 +89,7 @@ test("verifyVaccine rejects a test that passes on the bug or fails on the fix", 
     assert.equal(failsBoth.status, "rejected");
     assert.match(failsBoth.summary, /падает и на исправленном/);
   } finally {
-    rmSync(repo.dir, { recursive: true, force: true });
+    removeRepo(repo.dir);
   }
 });
 
@@ -97,7 +101,7 @@ test("verifyVaccine refuses identical bug and fix refs", async () => {
       /один коммит/,
     );
   } finally {
-    rmSync(repo.dir, { recursive: true, force: true });
+    removeRepo(repo.dir);
   }
 });
 
@@ -124,7 +128,7 @@ test("storeVaccine, listVaccines and runVaccines keep a working vaccine", async 
     assert.equal(run.failed, 0);
     assert.match(run.summary, /\[VACCINES PASSED\]/);
   } finally {
-    rmSync(repo.dir, { recursive: true, force: true });
+    removeRepo(repo.dir);
   }
 });
 
@@ -153,7 +157,7 @@ test("forgetVaccine and clearVaccines remove stored vaccines", () => {
     assert.equal(clearVaccines(repo.dir).removed, 1);
     assert.deepEqual(listVaccines(repo.dir).vaccines, []);
   } finally {
-    rmSync(repo.dir, { recursive: true, force: true });
+    removeRepo(repo.dir);
   }
 });
 
@@ -191,7 +195,7 @@ test("vaccine store atomically replaces regular files and preserves symlink targ
     assert.equal(readFileSync(outside, "utf8"), "outside stays unchanged");
     assert.equal(readlinkSync(path), outside);
   } finally {
-    rmSync(repo.dir, { recursive: true, force: true });
+    removeRepo(repo.dir);
   }
 });
 
@@ -211,7 +215,7 @@ test("malformed vaccine stores fail closed and are not overwritten", () => {
     }), /Не удалось прочитать хранилище вакцин/);
     assert.equal(readFileSync(path, "utf8"), original);
   } finally {
-    rmSync(repo.dir, { recursive: true, force: true });
+    removeRepo(repo.dir);
   }
 });
 
@@ -224,6 +228,6 @@ test("vaccine reader rejects oversized store files before parsing", () => {
     truncateSync(path, 16 * 1024 * 1024 + 1);
     assert.throws(() => listVaccines(repo.dir), /Не удалось прочитать хранилище вакцин/);
   } finally {
-    rmSync(repo.dir, { recursive: true, force: true });
+    removeRepo(repo.dir);
   }
 });

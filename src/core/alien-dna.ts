@@ -166,11 +166,9 @@ function readDiskFiles(cwd: string): SourceFile[] {
   const root = resolve(cwd);
   const files: SourceFile[] = [];
   const walk = (dir: string): void => {
-    if (files.length >= MAX_FILES) return;
     try {
       const entries = readdirSync(dir, { withFileTypes: true });
       for (const entry of entries) {
-        if (files.length >= MAX_FILES) return;
         if (entry.isSymbolicLink()) continue;
         const absolute = join(dir, entry.name);
         if (entry.isDirectory()) {
@@ -194,7 +192,10 @@ function readDiskFiles(cwd: string): SourceFile[] {
     }
   };
   walk(root);
-  return files.sort((left, right) => left.path.localeCompare(right.path));
+  // readdirSync order is not guaranteed (ext4 returns hash order), so sort before applying the limit.
+  return files
+    .sort((left, right) => left.path.localeCompare(right.path))
+    .slice(0, MAX_FILES);
 }
 
 function currentFiles(cwd: string): SourceFile[] {

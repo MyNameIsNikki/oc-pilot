@@ -52,7 +52,7 @@ function readReviewFile(path: string): LastReview {
   const text = readTextFile(path, "файл ревью");
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
     throw new PilotError(`Не удалось разобрать JSON: ${path}`, { exitCode: 2 });
   }

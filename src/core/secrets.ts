@@ -435,7 +435,9 @@ export function scanDiff(diff: string, options: SecretScanOptions = {}): SecretS
       continue;
     }
 
-    if (line.startsWith(" ")) {
+    // A blank line inside a hunk is a context line whose trailing space was
+    // stripped; it must still advance the line counter.
+    if (line === "" || line.startsWith(" ")) {
       if (privateKeyBlock && /-----END (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----/.test(line)) {
         privateKeyBlock = false;
       }

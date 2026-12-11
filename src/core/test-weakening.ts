@@ -162,7 +162,8 @@ export function analyzeTestWeakness(diff: string): TestWeakness[] {
       continue;
     }
     if (!added) {
-      if (line.startsWith(" ")) nextLine += 1;
+      // A blank line inside a hunk is a context line whose trailing space was stripped; it must still advance the line counter.
+      if (line === "" || line.startsWith(" ")) nextLine += 1;
       continue;
     }
 

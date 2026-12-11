@@ -57,8 +57,8 @@ const OPTIONS: OptionSpec = withCommon({
   "no-slop": { type: "boolean" },
   "no-injection": { type: "boolean" },
   "no-honeypot": { type: "boolean" },
-  "injection-include": { type: "string" },
-  "injection-exclude": { type: "string" },
+  "injection-include": { type: "string", multiple: true },
+  "injection-exclude": { type: "string", multiple: true },
   "injection-whole-repo": { type: "boolean" },
 });
 
@@ -99,8 +99,8 @@ preflight, а также SHA-256 всех этих данных. Модель н
       --no-slop             не считать дельту Slop Index
       --no-injection        не проверять prompt-injection
       --no-honeypot         не проверять приманки honeypot
-      --injection-include <glob> дополнительно включить пути/glob для проверки
-      --injection-exclude <glob> исключить пути/glob из проверки
+      --injection-include <glob> дополнительно включить пути/glob для проверки; можно повторять или перечислять через запятую
+      --injection-exclude <glob> исключить пути/glob из проверки; можно повторять или перечислять через запятую
       --injection-whole-repo  проверить весь checkout вместо diff
 ${COMMON_HELP}
 
@@ -137,11 +137,16 @@ function optionalNumber(values: ArgsValues, key: string): number | undefined {
   return parsed;
 }
 
-function parsePathList(raw: string | undefined, option: string): string[] | undefined {
+function parsePathList(values: ArgsValues, option: "injection-include" | "injection-exclude"): string[] | undefined {
+  const raw = values[option];
   if (raw === undefined) return undefined;
-  const paths = raw.split(",").map((path) => path.trim()).filter(Boolean);
+  const valuesList = Array.isArray(raw) ? raw : [raw];
+  const paths = valuesList.flatMap((value) => {
+    if (typeof value !== "string") throw new PilotError(`Опция --${option} ожидает значение`, { exitCode: 2 });
+    return value.split(",").map((path) => path.trim()).filter(Boolean);
+  });
   if (paths.length === 0) throw new PilotError(`Некорректное значение --${option}`, { hint: "Укажите путь или glob.", exitCode: 2 });
-  return paths;
+  return [...new Set(paths)];
 }
 
 function runVerify(values: ArgsValues, ctx: ReturnType<typeof resolveContext>): number {
@@ -262,11 +267,11 @@ export async function runReceipt(argv: string[]): Promise<number> {
     injectionWholeRepo: asBoolean(values, "injection-whole-repo") || ctx.config.preflightInjectionWholeRepo,
     injectionInclude: [
       ...(ctx.config.preflightInjectionInclude ?? []),
-      ...(parsePathList(asString(values, "injection-include"), "injection-include") ?? []),
+      ...(parsePathList(values, "injection-include") ?? []),
     ],
     injectionExclude: [
       ...(ctx.config.preflightInjectionExclude ?? []),
-      ...(parsePathList(asString(values, "injection-exclude"), "injection-exclude") ?? []),
+      ...(parsePathList(values, "injection-exclude") ?? []),
     ],
   });
 

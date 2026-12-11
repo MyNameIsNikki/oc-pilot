@@ -39,14 +39,19 @@ function collect(cwd: string, diff: string, files: Set<string>): { added: ArchEd
 
     let oldLine = 0;
     let newLine = 0;
+    let inHunk = false;
     for (const raw of block.text.split("\n")) {
       const hunk = HUNK.exec(raw);
       if (hunk) {
         newLine = Number(hunk[1]);
         oldLine = Number(/^@@ -(\d+)/.exec(raw)?.[1] ?? "0");
+        inHunk = true;
         continue;
       }
-      if (raw.startsWith("+++") || raw.startsWith("---") || raw.startsWith("\\")) continue;
+      // File headers appear only before the first hunk of the block; the
+      // "\ No newline" marker lives inside hunks and must stay skipped.
+      if (!inHunk && (raw.startsWith("+++") || raw.startsWith("---"))) continue;
+      if (raw.startsWith("\\")) continue;
 
       const isAdded = raw.startsWith("+");
       const isRemoved = raw.startsWith("-");
@@ -68,7 +73,7 @@ function collect(cwd: string, diff: string, files: Set<string>): { added: ArchEd
       }
       if (isAdded) newLine += 1;
       else if (isRemoved) oldLine += 1;
-      else if (raw.length > 0) {
+      else {
         oldLine += 1;
         newLine += 1;
       }

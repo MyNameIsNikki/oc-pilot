@@ -215,7 +215,7 @@ export function readPassport(cwd: string): PassportManifest | undefined {
   const path = passportPath(cwd);
   if (!existsSync(path)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<PassportManifest>;
+    const parsed = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as Partial<PassportManifest>;
     if (
       parsed.version !== PASSPORT_VERSION ||
       typeof parsed.commit !== "string" ||

@@ -131,3 +131,17 @@ test("analyzeAlienDna ignores generated and non-code paths", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("readDiskFiles sorts paths before applying the file limit", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-alien-dna-limit-"));
+  try {
+    writeFileSync(join(dir, "a.js"), "new Proxy(target, {});\n", "utf8");
+    for (let index = 0; index < 3001; index += 1) {
+      writeFileSync(join(dir, `f${String(index).padStart(4, "0")}.js`), "export const value = 1;\n", "utf8");
+    }
+    const report = analyzeAlienDna(dir, "");
+    assert.equal(report.patterns.find((pattern) => pattern.id === "proxy")?.count, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

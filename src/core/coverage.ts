@@ -130,7 +130,7 @@ function parseIstanbulData(data: unknown): Map<string, FileCoverage> {
 /** Parses Istanbul `coverage-final.json` / `coverage.json`. */
 export function parseIstanbul(text: string): Map<string, FileCoverage> {
   try {
-    return parseIstanbulData(JSON.parse(text));
+    return parseIstanbulData(JSON.parse(text.replace(/^\uFEFF/, "")));
   } catch {
     return new Map();
   }
@@ -178,9 +178,9 @@ export function sniffFormat(text: string): CoverageFormat | undefined {
   if (/^\s*mode:\s*(set|count|atomic)\b/m.test(text)) return "go";
   if (/(^|\n)SF:/.test(text) && /(^|\n)DA:/.test(text)) return "lcov";
   if (/<coverage[\s>]/.test(text)) return "cobertura";
-  if (/^\s*[{[]/.test(text)) {
+  if (/^\s*[{[]/.test(text.replace(/^\uFEFF/, ""))) {
     try {
-      const data = JSON.parse(text) as unknown;
+      const data = JSON.parse(text.replace(/^\uFEFF/, "")) as unknown;
       if (data && typeof data === "object") {
         const first = Object.values(data as Record<string, unknown>)[0];
         if (first && typeof first === "object" && "statementMap" in (first as object)) return "istanbul";

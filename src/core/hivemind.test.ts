@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -27,6 +27,13 @@ test("identity and trust files round-trip", () => {
     assert.equal(readIdentity(dir)?.publicKey, identity.publicKey);
     trustPeer(dir, identity.publicKey);
     trustPeer(dir, identity.publicKey);
+    assert.deepEqual(readPeers(dir), [identity.publicKey]);
+
+    const identityFile = join(dir, ".oc-pilot", "hivemind", "identity.json");
+    writeFileSync(identityFile, `\uFEFF${readFileSync(identityFile, "utf8")}`, "utf8");
+    assert.equal(readIdentity(dir)?.publicKey, identity.publicKey);
+    const peersFile = join(dir, ".oc-pilot", "hivemind", "peers.json");
+    writeFileSync(peersFile, `\uFEFF${readFileSync(peersFile, "utf8")}`, "utf8");
     assert.deepEqual(readPeers(dir), [identity.publicKey]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

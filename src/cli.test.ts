@@ -448,6 +448,34 @@ test("scan --json finds secrets, redacts them and exits 1", () => {
   }
 });
 
+test("scan --all --json reports skipped files in meta", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-cli-scan-all-"));
+  const git = (args: string[]) =>
+    spawnSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_PAGER: "cat", GIT_TERMINAL_PROMPT: "0" } });
+  try {
+    git(["init"]);
+    git(["config", "user.email", "test@example.com"]);
+    git(["config", "user.name", "Test"]);
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(join(dir, "src", "config.ts"), "export const endpoint = \"https://example.test/api\";\n", "utf8");
+    git(["add", "."]);
+    git(["commit", "-m", "init"]);
+    writeFileSync(join(dir, "big.txt"), "x".repeat(513 * 1024), "utf8");
+
+    const result = runCli(["scan", "--all", "--json"], dir);
+    assert.equal(result.status, 0, result.stderr);
+    const payload = JSON.parse(result.stdout) as {
+      findings: unknown[];
+      meta: { filesScanned: number; filesSkipped: number };
+    };
+    assert.equal(payload.findings.length, 0);
+    assert.equal(payload.meta.filesScanned, 1);
+    assert.equal(payload.meta.filesSkipped, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("review with an empty diff is a successful no-op", () => {
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-cli-"));
   try {
@@ -1211,6 +1239,16 @@ test("preflight injection scans changed files by default and whole repo only whe
     assert.equal(whole.status, 1, whole.stderr);
     const wholeReport = JSON.parse(whole.stdout) as { checks: { id: string; status: string }[] };
     assert.equal(wholeReport.checks.find((check) => check.id === "injection")?.status, "fail");
+
+    const addedPath = run(["--injection-include", "docs.md"]);
+    assert.equal(addedPath.status, 1, addedPath.stderr);
+    const addedReport = JSON.parse(addedPath.stdout) as { checks: { id: string; status: string }[] };
+    assert.equal(addedReport.checks.find((check) => check.id === "injection")?.status, "fail");
+
+    const repeated = run(["--injection-include", "docs.md", "--injection-include", "docs.md,missing.md"]);
+    assert.equal(repeated.status, 1, repeated.stderr);
+    const repeatedReport = JSON.parse(repeated.stdout) as { checks: { id: string; status: string }[] };
+    assert.equal(repeatedReport.checks.find((check) => check.id === "injection")?.status, "fail");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1471,6 +1509,27 @@ test("injection blocks a README that tries to override the agent", () => {
     };
     assert.ok(payload.counts.high >= 1);
     assert.ok(payload.findings.some((finding) => finding.kind === "override"));
+
+    const fixDir = mkdtempSync(join(tmpdir(), "oc-pilot-cli-injection-fix-"));
+    try {
+      writeFileSync(join(fixDir, "notes.md"), "tail\u200Bhidden\n", "utf8");
+      const fixed = runCli(["injection", "--cwd", fixDir, "--fix", "--include", "notes.md", "--json"], fixDir);
+      assert.equal(fixed.status, 0, fixed.stderr);
+      const fixPayload = JSON.parse(fixed.stdout) as { fix?: { files: number; removed: number; changedFiles: string[] } };
+      assert.deepEqual(fixPayload.fix, { files: 1, removed: 1, skipped: 0, changedFiles: ["notes.md"] });
+    } finally {
+      rmSync(fixDir, { recursive: true, force: true });
+    }
+
+    const emptyDir = mkdtempSync(join(tmpdir(), "oc-pilot-cli-injection-fix-empty-"));
+    try {
+      writeFileSync(join(emptyDir, "notes.md"), "plain text\n", "utf8");
+      const empty = runCli(["injection", "--cwd", emptyDir, "--fix", "--include", "missing/**"], emptyDir);
+      assert.equal(empty.status, 0, empty.stderr);
+      assert.match(empty.stderr, /нечего очищать/);
+    } finally {
+      rmSync(emptyDir, { recursive: true, force: true });
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

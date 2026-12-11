@@ -45,6 +45,27 @@ test("setup --print merges Claude config and keeps other servers", () => {
   }
 });
 
+test("setup --print tolerates a BOM in the existing config", () => {
+  const dir = tempDir();
+  try {
+    writeFileSync(
+      join(dir, ".mcp.json"),
+      `\uFEFF${JSON.stringify({ mcpServers: { other: { command: "other-mcp" } } })}`,
+      "utf8",
+    );
+    const result = run(["setup", "--print", "--client", "claude", "--local", "--json", "--cwd", dir], dir);
+    assert.equal(result.status, 0, result.stderr);
+    const payload = JSON.parse(result.stdout) as {
+      clients: Array<{ id: string; config: { mcpServers: Record<string, { command: string }> } }>;
+    };
+    const claude = payload.clients.find((client) => client.id === "claude");
+    assert.ok(claude);
+    assert.equal(claude.config.mcpServers.other?.command, "other-mcp");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("setup --npx runs the MCP subcommand with a pinned version", () => {
   const dir = tempDir();
   try {

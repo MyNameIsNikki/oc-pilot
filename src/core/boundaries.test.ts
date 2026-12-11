@@ -22,6 +22,23 @@ const DIFF = [
   "",
 ].join("\n");
 
+test("added lines starting with +++ do not drift import line numbers", () => {
+  const diff = [
+    "diff --git a/src/ui/app.ts b/src/ui/app.ts",
+    "--- a/src/ui/app.ts",
+    "+++ b/src/ui/app.ts",
+    "@@ -1,2 +1,4 @@",
+    " const app = createApp();",
+    "+++ callout",
+    '+import { db } from "../db/user";',
+    "",
+  ].join("\n");
+  assert.deepEqual(
+    addedImports(diff).map((use) => `${use.file}:${String(use.line)}`),
+    ["src/ui/app.ts:3"],
+  );
+});
+
 test("globToRegExp and matchesBoundary cover the glob subset", () => {
   assert.ok(globToRegExp("src/ui/**").test("src/ui/app.ts"));
   assert.ok(globToRegExp("src/**/test.ts").test("src/a/b/test.ts"));
@@ -47,6 +64,10 @@ test("parseBoundaryConfig validates rules and keeps reasons", () => {
   );
   assert.equal(config.rules.length, 1);
   assert.equal(config.rules[0]?.reason, "UI не ходит в БД");
+  const bomConfig = parseBoundaryConfig(`\uFEFF${JSON.stringify({
+    rules: [{ from: "src/ui/**", deny: ["src/db/**"] }],
+  })}`, ".oc-pilot/architecture.json");
+  assert.equal(bomConfig.rules.length, 1);
   assert.throws(() => parseBoundaryConfig("{}", "architecture.json"), /нет правил/);
   assert.throws(
     () => parseBoundaryConfig(JSON.stringify({ rules: [{ from: "src/ui/**" }] }), "architecture.json"),

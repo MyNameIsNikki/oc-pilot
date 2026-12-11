@@ -91,6 +91,12 @@ test("parseIstanbul reads statements and functions", () => {
   assert.equal(a.executable.has(20), true);
 });
 
+test("parseIstanbul and sniffFormat tolerate a leading BOM", () => {
+  const files = parseIstanbul(`\uFEFF${ISTANBUL}`);
+  assert.equal(files.get("/work/app/src/a.ts")?.covered.has(10), true);
+  assert.equal(sniffFormat(`\uFEFF${ISTANBUL}`), "istanbul");
+});
+
 test("parseCobertura reads class lines", () => {
   const files = parseCobertura(COBERTURA);
   const a = files.get("src/a.py");

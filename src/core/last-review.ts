@@ -64,7 +64,7 @@ export function loadLastReview(cwd: string): LastReview | undefined {
   const path = lastReviewPath(cwd);
   if (!path || !existsSync(path)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as LastReview;
+    const parsed = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as LastReview;
     if (parsed.version !== LAST_REVIEW_VERSION || !Array.isArray(parsed.findings)) {
       return undefined;
     }

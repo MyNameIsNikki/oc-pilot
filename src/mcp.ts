@@ -1121,6 +1121,17 @@ const TOOLS = [
         staged: { type: "boolean", description: "Check staged changes" },
         unstaged: { type: "boolean", description: "Check unstaged changes" },
         include_untracked: { type: "boolean", description: "Include untracked files when diffing" },
+        injection_whole_repo: { type: "boolean", description: "Scan the whole repository for prompt injection instead of changed files" },
+        injection_include: {
+          type: "array",
+          items: { type: "string" },
+          description: "Extra path globs added to the injection scan scope (also comma-separated strings are accepted)",
+        },
+        injection_exclude: {
+          type: "array",
+          items: { type: "string" },
+          description: "Path globs removed from the injection scan scope (also comma-separated strings are accepted)",
+        },
         since: { type: "string", description: "Slop Index baseline ref (default HEAD)" },
         max_delta: { type: "integer", description: "Allowed Slop Index growth in points (default 10)" },
         fail_on_issue: {
@@ -2084,8 +2095,14 @@ const TOOLS = [
       properties: {
         fix: { type: "boolean", description: "Strip invisible unicode from scanned files; needs --allow-write" },
         fail_on: { type: "string", enum: ["high", "medium", "low"], description: "Exit 1 threshold (default high)" },
-        include: { type: "string", description: "Only scan paths matching this glob" },
-        exclude: { type: "string", description: "Skip paths matching this glob" },
+        include: {
+          anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
+          description: "Only scan paths matching these globs: one glob, comma-separated globs or an array of globs",
+        },
+        exclude: {
+          anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
+          description: "Skip paths matching these globs: one glob, comma-separated globs or an array of globs",
+        },
         max_files: { type: "integer", minimum: 1, maximum: 3000, description: "File limit (default 3000)" },
         ...RESULT_PROPERTIES,
       },
@@ -2121,6 +2138,20 @@ const TOOLS = [
       required: ["confirm"],
       properties: {
         confirm: { type: "boolean", description: "Must be true to write the receipt and run the detected project test command" },
+        injection_whole_repo: {
+          type: "boolean",
+          description: "Injection scan covers the whole checkout instead of the diff (same as the preflight tool flag)",
+        },
+        injection_include: {
+          type: "array",
+          items: { type: "string" },
+          description: "Additional paths for the injection scan; added to the changed-file scope. Accepts globs; a single comma-separated string is also accepted",
+        },
+        injection_exclude: {
+          type: "array",
+          items: { type: "string" },
+          description: "Paths excluded from the injection scan. Accepts globs; a single comma-separated string is also accepted",
+        },
         ...RESULT_PROPERTIES,
       },
     },
@@ -2932,6 +2963,20 @@ function stringArrayArg(input: JsonObject, name: string, required = false): stri
   }
   if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || item.trim() === "")) {
     throw new ToolInputError(`${name} must be an array of non-empty strings`);
+  }
+  return value as string[];
+}
+
+/** Accepts one glob, comma-separated globs or an array of globs; the CLI splits and dedupes. */
+function pathListArg(input: JsonObject, name: string): string[] | undefined {
+  const value = input[name];
+  if (value === undefined) return undefined;
+  if (typeof value === "string") {
+    if (value.trim() === "") throw new ToolInputError(`${name} must be a non-empty string or an array of non-empty strings`);
+    return [value];
+  }
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || item.trim() === "")) {
+    throw new ToolInputError(`${name} must be a non-empty string or an array of non-empty strings`);
   }
   return value as string[];
 }
@@ -3957,6 +4002,11 @@ async function callPreflight(input: JsonObject, cwd: string): Promise<ToolResult
     if (booleanArg(input, "staged")) args.push("--staged");
     if (booleanArg(input, "unstaged")) args.push("--unstaged");
     if (booleanArg(input, "include_untracked")) args.push("--include-untracked");
+    if (booleanArg(input, "injection_whole_repo")) args.push("--injection-whole-repo");
+    const injectionInclude = pathListArg(input, "injection_include");
+    if (injectionInclude && injectionInclude.length > 0) args.push("--injection-include", injectionInclude.join(","));
+    const injectionExclude = pathListArg(input, "injection_exclude");
+    if (injectionExclude && injectionExclude.length > 0) args.push("--injection-exclude", injectionExclude.join(","));
     const since = stringArg(input, "since");
     if (since) args.push("--since", since);
     const maxDelta = signedIntegerArg(input, "max_delta");
@@ -4767,10 +4817,10 @@ async function callScanInjection(input: JsonObject, cwd: string): Promise<ToolRe
   if (booleanArg(input, "fix")) args.push("--fix");
   const failOn = stringArg(input, "fail_on");
   if (failOn) args.push("--fail-on", failOn);
-  const include = stringArg(input, "include");
-  if (include) args.push("--include", include);
-  const exclude = stringArg(input, "exclude");
-  if (exclude) args.push("--exclude", exclude);
+  const include = pathListArg(input, "include");
+  if (include && include.length > 0) args.push("--include", include.join(","));
+  const exclude = pathListArg(input, "exclude");
+  if (exclude && exclude.length > 0) args.push("--exclude", exclude.join(","));
   const maxFiles = integerArg(input, "max_files");
   if (maxFiles !== undefined) args.push("--max-files", String(maxFiles));
   return toToolResult(await runCli(args, cwd));
@@ -4873,7 +4923,18 @@ async function callReceiptCreate(input: JsonObject, cwd: string): Promise<ToolRe
   if (booleanArg(input, "confirm") !== true) {
     throw new ToolInputError("receipt_create requires confirm=true; this writes a receipt and may run project tests");
   }
-  const result = await runCli(["receipt", "--json"], cwd);
+  const include = pathListArg(input, "injection_include");
+  const exclude = pathListArg(input, "injection_exclude");
+  const result = await runCli(
+    [
+      "receipt",
+      "--json",
+      ...(booleanArg(input, "injection_whole_repo") ? ["--injection-whole-repo"] : []),
+      ...(include && include.length > 0 ? ["--injection-include", include.join(",")] : []),
+      ...(exclude && exclude.length > 0 ? ["--injection-exclude", exclude.join(",")] : []),
+    ],
+    cwd,
+  );
   const toolResult = toToolResult(result);
   if (result.exitCode !== 0 && toolResult.isError !== true) {
     return { ...toolResult, isError: true };

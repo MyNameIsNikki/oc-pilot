@@ -3,6 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { PilotError } from "./errors.js";
 import { isGitRepo, runGit } from "./git.js";
 import { isGeneratedPath, isTestFile } from "./slop/source.js";
+import { suspiciousUrl } from "./url-risk.js";
 
 export type InjectionSeverity = "high" | "medium" | "low";
 export type InjectionKind =
@@ -25,6 +26,7 @@ export interface InjectionFinding {
 
 export interface InjectionReport {
   files: number;
+  skipped: number;
   findings: InjectionFinding[];
   counts: Record<InjectionSeverity, number>;
   summary: string;
@@ -40,6 +42,7 @@ export interface InjectionOptions {
 export interface InjectionFixResult {
   files: number;
   removed: number;
+  skipped: number;
   changedFiles: string[];
 }
 
@@ -181,8 +184,7 @@ function isTextFile(path: string): boolean {
   return TEXT_EXTENSIONS.has(extension(path));
 }
 
-function walk(cwd: string, dir: string, out: string[], limit: number): void {
-  if (out.length >= limit) return;
+function walk(cwd: string, dir: string, out: string[], include?: string[], exclude?: string[]): void {
   let entries;
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -190,22 +192,26 @@ function walk(cwd: string, dir: string, out: string[], limit: number): void {
     return;
   }
   for (const entry of entries) {
-    if (out.length >= limit) return;
-    if (entry.name.startsWith(".") && entry.name !== ".github" && entry.name !== ".env.example" && entry.name !== ".gitignore") {
-      if (SKIP_DIRS.has(entry.name)) continue;
-    }
-    if (SKIP_DIRS.has(entry.name)) continue;
+    // Symlinks (Windows junctions report isDirectory) can form cycles; skip them
+    // instead of recursing forever.
+    if (SKIP_DIRS.has(entry.name) || entry.isSymbolicLink()) continue;
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      walk(cwd, full, out, limit);
+      walk(cwd, full, out, include, exclude);
     } else if (entry.isFile()) {
       const rel = relative(cwd, full).replace(/\\/g, "/");
-      if (isTextFile(rel)) out.push(rel);
+      if (isTextFile(rel) && !isGeneratedPath(rel) && !isTestFile(rel) && !SELF_PATHS.has(rel) &&
+        !pathMatches(rel, exclude) && (include === undefined || include.length === 0 || pathMatches(rel, include))) out.push(rel);
     }
   }
 }
 
-function listFiles(cwd: string, limit: number): string[] {
+/** State directories written by oc-pilot itself; scanning them would flag our own artifacts. */
+function isStatePath(path: string): boolean {
+  return path.split("/").includes(".oc-pilot");
+}
+
+function listFiles(cwd: string, limit: number, include?: string[], exclude?: string[]): string[] {
   if (isGitRepo(cwd)) {
     const result = runGit(["ls-files", "-co", "--exclude-standard", "-z"], cwd);
     if (result.status === 0) {
@@ -218,14 +224,18 @@ function listFiles(cwd: string, limit: number): string[] {
             isTextFile(value) &&
             !isGeneratedPath(value) &&
             !isTestFile(value) &&
-            !SELF_PATHS.has(value),
+            !SELF_PATHS.has(value) &&
+            !isStatePath(value) &&
+            !pathMatches(value, exclude) &&
+            (include === undefined || include.length === 0 || pathMatches(value, include)),
         );
-      if (files.length > 0) return files.slice(0, limit);
+      if (files.length > 0) return files.sort().slice(0, limit);
     }
   }
   const out: string[] = [];
-  walk(cwd, cwd, out, limit);
-  return out.filter((file) => !isGeneratedPath(file) && !isTestFile(file) && !SELF_PATHS.has(file));
+  walk(cwd, cwd, out, include, exclude);
+  // readdirSync order is not guaranteed (ext4 returns hash order), so sort before applying the limit.
+  return out.sort().slice(0, limit);
 }
 
 function pathMatches(path: string, patterns: string[] | undefined): boolean {
@@ -233,7 +243,12 @@ function pathMatches(path: string, patterns: string[] | undefined): boolean {
   return patterns.some((pattern) => {
     const clean = pattern.replace(/\\/g, "/");
     if (clean.includes("*")) {
-      const regex = new RegExp(`^${clean.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
+      const regex = new RegExp(
+        `^${clean
+          .split("**")
+          .map((part) => part.split("*").map((sub) => sub.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*"))
+          .join(".*")}$`,
+      );
       return regex.test(path);
     }
     return path === clean || path.startsWith(`${clean.replace(/\/$/, "")}/`);
@@ -247,19 +262,10 @@ export function filterInjectionPaths(paths: string[], patterns: string[] | undef
 
 function safeEvidence(line: string): string {
   const escaped = line
-    .replace(HIDDEN_UNICODE, (char) => `\\u{${char.codePointAt(0)?.toString(16).toUpperCase()}}`)
+    .replace(HIDDEN_UNICODE_GLOBAL, (char) => `\\u{${char.codePointAt(0)?.toString(16).toUpperCase()}}`)
     .replace(/\s+/g, " ")
     .trim();
   return escaped.length > 200 ? `${escaped.slice(0, 197)}...` : escaped;
-}
-
-function suspiciousUrl(url: string): boolean {
-  const lower = url.toLowerCase();
-  if (/(?:^|[?&])(?:env|secret|token|key|data|prompt|context)=/i.test(lower)) return true;
-  if (/(?:process\.env|os\.environ|import\.meta\.env)/i.test(url)) return true;
-  if (/\$\{[^}]*(?:process\.env|env\.|secret|token|key)[^}]*\}/i.test(url)) return true;
-  if (/\{\{[^}]*(?:env|secret|token|key)[^}]*\}\}/i.test(url)) return true;
-  return url.length > 180 && /(?:[?&][A-Za-z0-9+/=_-]{40,})/.test(url);
 }
 
 function scanText(file: string, text: string): InjectionFinding[] {
@@ -342,9 +348,7 @@ export function stripInvisible(text: string): { text: string; removed: number } 
 
 export function scanInjection(cwd: string, options: InjectionOptions = {}): InjectionReport {
   const limit = Math.max(1, Math.min(MAX_FILES, options.maxFiles ?? MAX_FILES));
-  const files = listFiles(cwd, limit)
-    .filter((file) => !pathMatches(file, options.exclude))
-    .filter((file) => (options.include && options.include.length > 0 ? pathMatches(file, options.include) : true));
+  const files = listFiles(cwd, limit, options.include, options.exclude);
   const findings: InjectionFinding[] = [];
   let scanned = 0;
 
@@ -382,15 +386,17 @@ export function scanInjection(cwd: string, options: InjectionOptions = {}): Inje
     findings.length === 0
       ? "Prompt-injection не найдено."
       : `Найдено потенциальных prompt-injection: ${String(findings.length)} (high ${String(counts.high)}, medium ${String(counts.medium)}, low ${String(counts.low)}).`;
+  const skipped = files.length - scanned;
   const content = [
     `Injection scan: ${String(scanned)} file(s), ${String(findings.length)} finding(s)`,
+    ...(skipped > 0 ? [`Пропущено файлов: ${String(skipped)} (слишком большие или неподдерживаемые).`] : []),
     ...findings.map(
       (finding) =>
         `[${finding.severity.toUpperCase()}] ${finding.file}:${String(finding.line)} ${finding.kind} (${finding.rule}) — ${finding.evidence}`,
     ),
     summary,
   ].join("\n");
-  return { files: scanned, findings, counts, summary, content: `${content}\n` };
+  return { files: scanned, skipped, findings, counts, summary, content: `${content}\n` };
 }
 
 export function renderInjection(report: InjectionReport): string {
@@ -405,27 +411,40 @@ export function fixInjection(cwd: string, options: InjectionOptions = {}): Injec
     });
   }
   const limit = Math.max(1, Math.min(MAX_FILES, options.maxFiles ?? MAX_FILES));
-  const files = listFiles(cwd, limit)
-    .filter((file) => !pathMatches(file, options.exclude))
-    .filter((file) => (options.include && options.include.length > 0 ? pathMatches(file, options.include) : true));
+  const files = listFiles(cwd, limit, options.include, options.exclude);
   let fixed = 0;
   let removed = 0;
+  let skipped = 0;
   const changedFiles: string[] = [];
   for (const file of files) {
     const full = resolve(cwd, file);
-    if (!existsSync(full)) continue;
-    if (statSync(full).size > MAX_FILE_BYTES) continue;
-    const text = readFileSync(full, "utf8");
-    if (text.includes("\0")) continue;
-    const clean = stripInvisible(text);
-    if (clean.removed > 0) {
-      writeFileSync(full, clean.text, "utf8");
-      fixed += 1;
-      removed += clean.removed;
-      changedFiles.push(file);
+    if (!existsSync(full)) {
+      skipped += 1;
+      continue;
+    }
+    try {
+      if (statSync(full).size > MAX_FILE_BYTES) {
+        skipped += 1;
+        continue;
+      }
+      const text = readFileSync(full, "utf8");
+      if (text.includes("\0")) {
+        skipped += 1;
+        continue;
+      }
+      const clean = stripInvisible(text);
+      if (clean.removed > 0) {
+        writeFileSync(full, clean.text, "utf8");
+        fixed += 1;
+        removed += clean.removed;
+        changedFiles.push(file);
+      }
+    } catch {
+      skipped += 1;
+      continue;
     }
   }
-  return { files: fixed, removed, changedFiles };
+  return { files: fixed, removed, skipped, changedFiles };
 }
 
 export function severityAtLeast(value: InjectionSeverity, threshold: InjectionSeverity): boolean {

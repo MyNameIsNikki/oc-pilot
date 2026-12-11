@@ -206,7 +206,7 @@ export function findManifestByHash(cwd: string, hash: string): ComplianceManifes
   for (const entry of readdirSync(dir)) {
     if (!entry.endsWith(".json")) continue;
     try {
-      const manifest = JSON.parse(readFileSync(join(dir, entry), "utf8")) as ComplianceManifest;
+      const manifest = JSON.parse(readFileSync(join(dir, entry), "utf8").replace(/^\uFEFF/, "")) as ComplianceManifest;
       if (manifest.hash === hash) return manifest;
     } catch {
       // Ignore unreadable manifests; verification reports the broken chain.
@@ -219,7 +219,7 @@ export function loadLatestManifest(cwd: string): ComplianceManifest | null {
   const path = latestManifestPath(cwd);
   if (!existsSync(path)) return null;
   try {
-    return JSON.parse(readFileSync(path, "utf8")) as ComplianceManifest;
+    return JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as ComplianceManifest;
   } catch {
     return null;
   }
@@ -237,7 +237,7 @@ export function saveComplianceManifest(cwd: string, manifest: ComplianceManifest
 
 export function readComplianceManifest(path: string): ComplianceManifest {
   try {
-    return JSON.parse(readFileSync(path, "utf8")) as ComplianceManifest;
+    return JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as ComplianceManifest;
   } catch (error) {
     throw new PilotError(`Не удалось прочитать манифест: ${path}`, {
       hint: error instanceof Error ? error.message : undefined,

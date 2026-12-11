@@ -403,7 +403,7 @@ oc-pilot scan --staged --format sarif -o oc-pilot.sarif
 
 Exit 1 means critical secrets were found. `--strict` also fails on warnings. `--format sarif` writes a SARIF 2.1.0 report (rules `oc-pilot/secret`, `oc-pilot/critical`, `oc-pilot/warning`) that GitHub Code Scanning can upload; secret previews stay redacted.
 
-`--all` scans the whole tree instead of a diff. It respects `.gitignore` and `.oc-pilot/ignore`, skips binaries, `node_modules`, `dist` and files over 512 KB, and reports how many files were checked (`meta.filesScanned`).
+`--all` scans the whole tree instead of a diff. It respects `.gitignore` and `.oc-pilot/ignore`, skips binaries, `node_modules`, `dist` and files over 512 KB, and reports how many files were checked (`meta.filesScanned`) and how many were skipped (`meta.filesSkipped` — too large or unsupported).
 
 ### `preflight`
 
@@ -1025,7 +1025,7 @@ The assessment receipt binds the saved criterion IDs and checked diff, but its t
 
 `apoptosis` scans functions marked `/* @lifespan: 30d */`. When the marker is older than the lifespan and the symbol has no references, it reports `[Senescent]`; `apoptosis apply --confirm` comments those functions out in a shadow git worktree, runs the test command and lands the diff only if the suite is green. A failed run leaves the working tree untouched. It is a cleanup workflow for AI-written code, not an automatic guarantee that the function is unused at runtime.
 
-`injection` scans the text an agent may read — README, docs, comments, HTML, JSON, YAML and source — for prompt-injection phrases, role hijacks, secret exfiltration, hidden unicode, CSS-hidden instructions, suspicious markdown images and base64 payloads. `--fail-on` controls the exit threshold, `--fix` strips invisible unicode, and `--include`/`--exclude` narrow the scan. It is a heuristic firewall, not a proof that the content is safe.
+`injection` scans the text an agent may read — README, docs, comments, HTML, JSON, YAML and source — for prompt-injection phrases, role hijacks, secret exfiltration, hidden unicode, CSS-hidden instructions, suspicious markdown images and base64 payloads. `--fail-on` controls the exit threshold, `--fix` strips invisible unicode, and `--include`/`--exclude` narrow the scan. Patterns accept repeated flags or comma-separated lists and are deduplicated; a single `*` matches only inside one path segment (`docs/*.md` does not cross directories), while `**` crosses directories (`docs/**`). The JSON report carries `skipped` (files too large or unsupported to scan) and, with `--fix`, an extra `fix: {files, removed, skipped, changedFiles}` object. It is a heuristic firewall, not a proof that the content is safe.
 
 `query` runs a chainable AQL query against a lightweight code graph: `find(File|Function|Class|Import|CallExpression).where(field, value).sort(field).limit(n).select(fields...).count()`. Declaration/import matchers cover JavaScript/TypeScript, Python, Go and Rust. Other source extensions recognized by the repository scanner are skipped; text output warns, and `--json` lists `supportedExtensions` and `unsupportedFiles`. This is a fast textual graph, not a full parser or AST. MCP exposes it as `query_ast`.
 

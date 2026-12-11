@@ -40,12 +40,18 @@ function isCodeFile(file: string): boolean {
 function countAddedLines(diff: string, codeFiles: Set<string>): number {
   let file = "";
   let added = 0;
+  let inHunk = false;
   for (const line of diff.split(/\r?\n/)) {
-    if (line.startsWith("+++ ")) {
+    if (/^@@ /.test(line)) {
+      inHunk = true;
+      continue;
+    }
+    // File headers appear only before the first hunk of the block; inside a hunk a line starting with `+++` is genuine added content.
+    if (!inHunk && line.startsWith("+++ ")) {
       file = line.slice(4).replace(/^b\//, "").trim();
       continue;
     }
-    if (!line.startsWith("+") || line.startsWith("+++")) continue;
+    if (!line.startsWith("+")) continue;
     if (file === "/dev/null" || !codeFiles.has(file)) continue;
     added += 1;
   }

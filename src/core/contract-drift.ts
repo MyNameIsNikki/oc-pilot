@@ -286,6 +286,7 @@ export function analyzeContractDrift(cwd: string, diff: string, changedFiles: st
 
     let oldLine = 0;
     let newLine = 0;
+    let inHunk = false;
     let contract: ContractState | undefined;
 
     for (const line of block.text.split(/\r?\n/)) {
@@ -293,9 +294,12 @@ export function analyzeContractDrift(cwd: string, diff: string, changedFiles: st
       if (hunk) {
         oldLine = Number(hunk[1]);
         newLine = Number(hunk[2]);
+        inHunk = true;
         continue;
       }
-      if (line.startsWith("+++") || line.startsWith("---")) continue;
+      // File headers appear only before the first hunk of the block; inside a
+      // hunk a line starting with "+++" is genuine added content.
+      if (!inHunk && (line.startsWith("+++") || line.startsWith("---"))) continue;
 
       const prefix = line[0];
       const text = line.slice(1);

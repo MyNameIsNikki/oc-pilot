@@ -12,6 +12,17 @@ function makeDiff(file: string, body: string[]): string {
   ].join("\n");
 }
 
+test("counts blank context lines when computing line numbers", () => {
+  const diff = makeDiff("tests/wallet.test.ts", [
+    " const setup = prepare();",
+    "",
+    '+  it.skip("withdraws", () => {})',
+    " const teardown = cleanup();",
+  ]);
+  const findings = analyzeTestWeakness(diff);
+  assert.deepEqual(findings.map((finding) => [finding.kind, finding.line]), [["skipped-test", 3]]);
+});
+
 test("flags skipped and focused tests in added lines", () => {
   const diff = makeDiff("tests/wallet.test.ts", [
     '+  it.skip("withdraws", () => {})',

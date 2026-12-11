@@ -154,7 +154,7 @@ export function extractChangedSymbols(diff: string): ChangedSymbol[] {
       lineNumber += 1;
     } else if (line.startsWith("-")) {
       record(line.slice(1), lineNumber);
-    } else if (line.startsWith(" ")) {
+    } else if (line === "" || line.startsWith(" ")) {
       lineNumber += 1;
     }
   }
@@ -165,9 +165,14 @@ export function extractChangedSymbols(diff: string): ChangedSymbol[] {
 function listRepoFiles(cwd: string): string[] {
   const result = runGit(["ls-files", "-co", "--exclude-standard", "--full-name", "-z"], cwd);
   if (result.status !== 0) return [];
+  // Filter state and generated directories before applying the limit: they
+  // would otherwise consume the quota, and git order is not a sort order.
   return result.stdout
     .split("\0")
     .filter((entry) => entry.length > 0)
+    .map((entry) => normalizeEntry(cwd, entry))
+    .filter((entry): entry is string => entry !== undefined)
+    .sort()
     .slice(0, MAX_SCANNED_FILES);
 }
 
@@ -175,7 +180,7 @@ function normalizeEntry(cwd: string, entry: string): string | undefined {
   const absolute = isAbsolute(entry) ? entry : resolve(cwd, entry);
   const rel = relative(cwd, absolute).split(sep).join("/");
   if (rel.startsWith("..")) return undefined;
-  if (rel.split("/").some((part) => part === "node_modules" || part === "dist" || part === ".git")) {
+  if (rel.split("/").some((part) => part === "node_modules" || part === "dist" || part === ".git" || part === ".oc-pilot")) {
     return undefined;
   }
   return rel;

@@ -29,8 +29,8 @@ const OPTIONS: OptionSpec = withCommon({
   "no-slop": { type: "boolean" },
   "no-honeypot": { type: "boolean" },
   "no-injection": { type: "boolean" },
-  "injection-include": { type: "string" },
-  "injection-exclude": { type: "string" },
+  "injection-include": { type: "string", multiple: true },
+  "injection-exclude": { type: "string", multiple: true },
   "injection-whole-repo": { type: "boolean" },
   invariants: { type: "boolean" },
   "fail-on-invariants": { type: "boolean" },
@@ -63,8 +63,8 @@ const HELP = `Использование:
       --no-slop             не считать дельту Slop Index
       --no-honeypot         не проверять приманки honeypot
       --no-injection        не проверять prompt-injection в тексте для агента
-      --injection-include <glob> дополнительно включить пути/glob
-      --injection-exclude <glob> исключить путь/glob из injection
+      --injection-include <glob> дополнительно включить пути/glob; можно повторять или перечислять через запятую
+      --injection-exclude <glob> исключить путь/glob из injection; можно повторять или перечислять через запятую
       --injection-whole-repo  сканировать всю рабочую копию (по умолчанию только diff)
       --invariants          дополнительно проверить .oc-pilot/invariants.md моделью
       --fail-on-invariants  считать любое нарушение инвариантов блокирующим
@@ -100,13 +100,18 @@ function optionalNumber(values: ArgsValues, key: string): number | undefined {
   return parsed;
 }
 
-function parsePathList(raw: string | undefined, option: string): string[] | undefined {
+function parsePathList(values: ArgsValues, option: "injection-include" | "injection-exclude"): string[] | undefined {
+  const raw = values[option];
   if (raw === undefined) return undefined;
-  const paths = raw.split(",").map((path) => path.trim()).filter(Boolean);
+  const valuesList = Array.isArray(raw) ? raw : [raw];
+  const paths = valuesList.flatMap((value) => {
+    if (typeof value !== "string") throw new PilotError(`Опция --${option} ожидает значение`, { exitCode: 2 });
+    return value.split(",").map((path) => path.trim()).filter(Boolean);
+  });
   if (paths.length === 0) {
     throw new PilotError(`Некорректное значение --${option}`, { hint: "Укажите путь или glob.", exitCode: 2 });
   }
-  return paths;
+  return [...new Set(paths)];
 }
 
 export async function runPreflight(argv: string[]): Promise<number> {
@@ -141,11 +146,11 @@ export async function runPreflight(argv: string[]): Promise<number> {
     injectionWholeRepo: asBoolean(values, "injection-whole-repo") || ctx.config.preflightInjectionWholeRepo,
     injectionInclude: [
       ...(ctx.config.preflightInjectionInclude ?? []),
-      ...(parsePathList(asString(values, "injection-include"), "injection-include") ?? []),
+      ...(parsePathList(values, "injection-include") ?? []),
     ],
     injectionExclude: [
       ...(ctx.config.preflightInjectionExclude ?? []),
-      ...(parsePathList(asString(values, "injection-exclude"), "injection-exclude") ?? []),
+      ...(parsePathList(values, "injection-exclude") ?? []),
     ],
   });
   const report = buildPreflightReport(input);

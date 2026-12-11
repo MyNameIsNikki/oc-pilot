@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.184.0
+
+- Harden injection, secret, diff, test-weakening, impact, and related analyzers against path, line-number, encoding, state-file, symlink, and scope edge cases.
+- Align CLI and MCP injection scope controls and JSON reporting, including skipped-file and fix results.
+- Full test suite: 1066 passed, 0 failed, 5 platform-specific skips; version 0.184.0.
+
 ## 0.183.0
 
 - Accept repeated and comma-separated --include/--exclude patterns in injection, with matching help and regression coverage.

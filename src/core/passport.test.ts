@@ -63,6 +63,10 @@ test("createPassport hashes worktree files and verify reports them valid", () =>
     const stored = readPassport(dir);
     assert.equal(stored?.digest, manifest.digest);
 
+    const passportFile = passportPath(dir);
+    writeFileSync(passportFile, `\uFEFF${readFileSync(passportFile, "utf8")}`, "utf8");
+    assert.equal(readPassport(dir)?.digest, manifest.digest);
+
     const verified = verifyPassport(dir);
     assert.equal(verified.status, "valid", verified.summary);
     assert.match(verified.summary, /\[PASSPORT VALID\]/);

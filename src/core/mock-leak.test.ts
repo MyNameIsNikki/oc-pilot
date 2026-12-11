@@ -19,6 +19,24 @@ const DIFF = [
   "",
 ].join("\n");
 
+test("added lines starting with +++ do not drift finding line numbers", () => {
+  const diff = [
+    "diff --git a/src/app.ts b/src/app.ts",
+    "--- a/src/app.ts",
+    "+++ b/src/app.ts",
+    "@@ -1,2 +1,4 @@",
+    " const existing = 1;",
+    "+++ callout",
+    '+const token = "sk_test_123";',
+    "",
+  ].join("\n");
+  const report = analyzeMockLeaks(diff);
+  assert.deepEqual(
+    report.findings.map((finding) => `${finding.kind}:${String(finding.line)}`),
+    ["test-token:3"],
+  );
+});
+
 test("analyzeMockLeaks finds hardcoded paths, tokens, conditions and mocks", () => {
   const report = analyzeMockLeaks(DIFF);
   assert.equal(report.counts.total, 6);

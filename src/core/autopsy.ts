@@ -105,17 +105,21 @@ export function addedLinesByFile(diff: string): Map<string, Set<number>> {
     if (block.path === "(diff)" || block.path === "(unknown)") continue;
     const lines = new Set<number>();
     let newLine = 0;
+    let inHunk = false;
     for (const line of block.text.split("\n")) {
       const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
       if (hunk) {
         newLine = Number(hunk[1]);
+        inHunk = true;
         continue;
       }
-      if (line.startsWith("+++") || line.startsWith("---")) continue;
+      // File headers appear only before the first hunk of the block; inside a
+      // hunk a line starting with "+++" is genuine added content.
+      if (!inHunk && (line.startsWith("+++") || line.startsWith("---"))) continue;
       if (line.startsWith("+")) {
         lines.add(newLine);
         newLine += 1;
-      } else if (line.startsWith(" ")) {
+      } else if (line === "" || line.startsWith(" ")) {
         newLine += 1;
       }
     }

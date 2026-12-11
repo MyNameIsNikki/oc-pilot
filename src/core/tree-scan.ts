@@ -7,7 +7,7 @@ import { loadSecretIgnore, scanText } from "./secrets.js";
 
 const MAX_FILES = 5_000;
 const MAX_FILE_BYTES = 512 * 1024;
-const SKIP_DIRECTORIES = new Set(["node_modules", "dist", ".git"]);
+const SKIP_DIRECTORIES = new Set(["node_modules", "dist", ".git", ".oc-pilot"]);
 
 export interface TreeScanResult {
   findings: SecretFinding[];

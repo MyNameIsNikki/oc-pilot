@@ -21,6 +21,24 @@ const DIFF = [
   "",
 ].join("\n");
 
+test("added lines starting with +++ do not drift line numbers", () => {
+  const diff = [
+    "diff --git a/src/app.ts b/src/app.ts",
+    "--- a/src/app.ts",
+    "+++ b/src/app.ts",
+    "@@ -1,2 +1,4 @@",
+    " const a = 1;",
+    "+++ callout",
+    "+const key = process.env.NEW_SERVICE_KEY;",
+    "",
+  ].join("\n");
+  const references = extractEnvReferences(diff);
+  assert.deepEqual(
+    references.map((reference) => `${reference.name}:${String(reference.line)}`),
+    ["NEW_SERVICE_KEY:3"],
+  );
+});
+
 test("extractEnvReferences reads every supported env syntax", () => {
   const references = extractEnvReferences(DIFF);
   assert.deepEqual(

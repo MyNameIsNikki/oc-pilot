@@ -208,7 +208,7 @@ export function readBeacon(cwd: string): BeaconManifest | undefined {
   const path = beaconPath(cwd);
   if (!existsSync(path)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<BeaconManifest>;
+    const parsed = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as Partial<BeaconManifest>;
     if (
       parsed.version !== BEACON_VERSION ||
       typeof parsed.commit !== "string" ||

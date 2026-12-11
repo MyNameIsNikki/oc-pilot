@@ -71,6 +71,12 @@ test("parseWardenPolicy accepts valid rules and rejects malformed input", () => 
   assert.equal(policy?.rules.length, 2);
   assert.equal(policy?.rules[0]?.kind, "forbid-paths");
   assert.equal(policy?.rules[1]?.max, 5);
+  const bomPolicy = parseWardenPolicy(`\uFEFF${JSON.stringify({
+    version: 1,
+    rules: [{ kind: "max-files", max: 3 }],
+  })}`);
+  assert.equal(bomPolicy?.rules.length, 1);
+  assert.equal(bomPolicy?.rules[0]?.max, 3);
   assert.equal(parseWardenPolicy("not json"), undefined);
   assert.equal(parseWardenPolicy('{"version":2,"rules":[]}'), undefined);
   assert.equal(parseWardenPolicy(JSON.stringify({ version: 1, rules: [{ kind: "forbid-paths" }] })), undefined);

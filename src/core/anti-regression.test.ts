@@ -53,6 +53,44 @@ test("addedLines collects only added code lines with new line numbers", () => {
   );
 });
 
+test("added lines starting with +++ are still counted as content", () => {
+  const diff = [
+    "diff --git a/src/wallet.ts b/src/wallet.ts",
+    "--- a/src/wallet.ts",
+    "+++ b/src/wallet.ts",
+    "@@ -1,2 +1,4 @@",
+    " export function charge(amount: number) {",
+    "+++ callout",
+    "+  return amount * 2;",
+    " }",
+  ].join("\n");
+
+  const lines = addedLines(diff);
+  assert.deepEqual(
+    lines.map((line) => `${line.file}:${String(line.line)}:${line.text}`),
+    ["src/wallet.ts:3:return amount * 2;"],
+  );
+});
+
+test("addedLines counts blank context lines when computing line numbers", () => {
+  const diff = [
+    "diff --git a/src/wallet.ts b/src/wallet.ts",
+    "--- a/src/wallet.ts",
+    "+++ b/src/wallet.ts",
+    "@@ -1,2 +1,4 @@",
+    " export function charge(amount: number) {",
+    "",
+    "+  return amount * 2;",
+    " }",
+  ].join("\n");
+
+  const lines = addedLines(diff);
+  assert.deepEqual(
+    lines.map((line) => `${line.file}:${String(line.line)}:${line.text}`),
+    ["src/wallet.ts:3:return amount * 2;"],
+  );
+});
+
 test("analyzeAntiRegression cites the commit that deleted the line", () => {
   const dir = makeRepo();
   try {
@@ -144,6 +182,21 @@ test("analyzeAntiRegression ignores lines that were never deleted", () => {
     assert.equal(report.status, "pass");
     assert.equal(report.findings.length, 0);
     assert.equal(report.checkedLines, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("deleted lines starting with --- are still collected", () => {
+  const dir = makeRepo();
+  try {
+    writeFileSync(join(dir, "src", "notes.txt"), "--- ARCHIVE BOUNDARY MARKER ---\nplain filler line\n", "utf8");
+    commit(dir, "add boundary marker");
+    writeFileSync(join(dir, "src", "notes.txt"), "plain filler line\n", "utf8");
+    commit(dir, "drop boundary marker");
+
+    const deleted = deletedLines(dir, "src/notes.txt");
+    assert.ok(deleted.has("--- ARCHIVE BOUNDARY MARKER ---"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

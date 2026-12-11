@@ -91,7 +91,7 @@ export function matchesBoundary(pattern: string, value: string): boolean {
 export function parseBoundaryConfig(text: string, path: string): BoundaryConfig {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
     throw new PilotError(`Не удалось разобрать ${path}`, {
       hint: "Файл архитектуры должен быть корректным JSON.",
@@ -191,13 +191,17 @@ export function addedImports(diff: string): ImportUse[] {
     if (block.path === "(diff)" || block.path === "(unknown)") continue;
     if (!isCodeFile(block.path) || isTestFile(block.path) || isGeneratedPath(block.path)) continue;
     let newLine = 0;
+    let inHunk = false;
     for (const line of block.text.split("\n")) {
       const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
       if (hunk) {
         newLine = Number(hunk[1]);
+        inHunk = true;
         continue;
       }
-      if (line.startsWith("+++") || line.startsWith("---")) continue;
+      // File headers appear only before the first hunk of the block; inside a
+      // hunk a line starting with "+++" is genuine added content.
+      if (!inHunk && (line.startsWith("+++") || line.startsWith("---"))) continue;
       if (line.startsWith("+")) {
         const text = line.slice(1);
         if (!/\bimport\s+type\b/.test(text) && !/\bexport\s+type\b/.test(text)) {

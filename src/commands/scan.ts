@@ -64,6 +64,7 @@ export async function runScan(argv: string[]): Promise<number> {
   let changedFiles: number;
   let stats: unknown;
   let filesScanned: number | undefined;
+  let filesSkipped: number | undefined;
 
   if (scanAll) {
     const tree = scanTree(ctx.cwd);
@@ -71,6 +72,7 @@ export async function runScan(argv: string[]): Promise<number> {
     source = "весь репозиторий";
     changedFiles = tree.files;
     filesScanned = tree.files;
+    filesSkipped = tree.skipped;
     log.detail(`Проверено файлов: ${tree.files}, пропущено: ${tree.skipped}.`);
   } else {
     const data = await loadDiff(values, ctx, positionals);
@@ -95,6 +97,7 @@ export async function runScan(argv: string[]): Promise<number> {
         source,
         filesChanged: changedFiles,
         filesScanned,
+        filesSkipped,
         stats,
         critical: findings.filter((finding) => finding.severity === "critical").length,
         warnings: findings.filter((finding) => finding.severity === "warning").length,

@@ -47,6 +47,18 @@ test("scanTree reports secrets in project files only", () => {
   }
 });
 
+test("scanTree skips .oc-pilot state files", () => {
+  const dir = makeRepo();
+  try {
+    mkdirSync(join(dir, ".oc-pilot", "receipts"), { recursive: true });
+    writeFileSync(join(dir, ".oc-pilot", "receipts", "receipt.json"), `export const token = "${AWS_KEY}";\n`, "utf8");
+    const result = scanTree(dir);
+    assert.deepEqual(result.findings.map((finding) => finding.file), ["src/config.ts"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("scanTree keeps reporting after an ignored directory", () => {
   const dir = makeRepo();
   try {

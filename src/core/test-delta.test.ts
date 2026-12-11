@@ -38,6 +38,17 @@ test("no gap for docs-only changes", () => {
   assert.deepEqual(delta.codeFiles, []);
 });
 
+test("added lines starting with +++ are counted as content", () => {
+  const diff = `diff --git a/src/wallet.ts b/src/wallet.ts
++++ b/src/wallet.ts
+@@ -1 +1,26 @@
++++ callout
+${Array.from({ length: 24 }, (_, index) => `+line ${index}`).join("\n")}
+`;
+  const delta = analyzeTestDelta(["src/wallet.ts"], diff);
+  assert.equal(delta.addedCodeLines, 25);
+});
+
 test("describeTestDelta mentions line count and files", () => {
   const delta = analyzeTestDelta(["src/wallet.ts"], diffWithAdded("src/wallet.ts", 25));
   const text = describeTestDelta(delta);

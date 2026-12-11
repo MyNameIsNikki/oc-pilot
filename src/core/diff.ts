@@ -14,9 +14,17 @@ export interface TruncatedDiff {
 
 function unquoteGitPath(value: string): string {
   const body = value.slice(1, -1);
-  return body.replace(/\\([0-7]{3}|[\\"ntr])/g, (_match, escape: string) => {
-    if (/^[0-7]{3}$/.test(escape)) return String.fromCharCode(Number.parseInt(escape, 8));
-    switch (escape) {
+  return body.replace(/((?:\\[0-7]{3})+)|\\([\\"ntr])/g, (_match, octalRun: string | undefined, simple: string | undefined) => {
+    if (octalRun !== undefined) {
+      // Consecutive octal escapes encode UTF-8 bytes; decode the run as bytes,
+      // not per character, or multi-byte names like café come out as mojibake.
+      const bytes = Uint8Array.from(
+        octalRun.split("\\").filter((part) => part.length === 3),
+        (part) => Number.parseInt(part, 8),
+      );
+      return Buffer.from(bytes).toString("utf8");
+    }
+    switch (simple) {
       case "n":
         return "\n";
       case "t":
@@ -24,7 +32,7 @@ function unquoteGitPath(value: string): string {
       case "r":
         return "\r";
       default:
-        return escape;
+        return simple!;
     }
   });
 }

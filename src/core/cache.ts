@@ -106,7 +106,7 @@ function cacheDirectoryReady(root: string, create = false): boolean {
 function parseEntry(path: string, size: number): CacheEntry | undefined {
   if (size > CACHE_MAX_BYTES) return undefined;
   try {
-    const entry = JSON.parse(readFileSync(path, "utf8")) as Partial<CacheEntry> | null;
+    const entry = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as Partial<CacheEntry> | null;
     if (entry?.version !== CACHE_VERSION || typeof entry.text !== "string" ||
         typeof entry.createdAt !== "number" || !Number.isFinite(entry.createdAt) ||
         typeof entry.expiresAt !== "number" || !Number.isFinite(entry.expiresAt)) return undefined;

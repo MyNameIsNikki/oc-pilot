@@ -91,7 +91,7 @@ export function readIdentity(cwd: string): HivemindIdentity | undefined {
   const path = identityPath(cwd);
   if (!existsSync(path)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as HivemindIdentity;
+    const parsed = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as HivemindIdentity;
     return { ...parsed, publicKey: parsed.publicKey.trim(), privateKey: parsed.privateKey.trim() };
   } catch {
     return undefined;
@@ -102,7 +102,7 @@ export function readPeers(cwd: string): string[] {
   const path = peersPath(cwd);
   if (!existsSync(path)) return [];
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as { peers?: unknown };
+    const parsed = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as { peers?: unknown };
     return Array.isArray(parsed.peers) ? parsed.peers.filter((peer): peer is string => typeof peer === "string") : [];
   } catch {
     return [];
