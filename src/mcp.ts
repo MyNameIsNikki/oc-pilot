@@ -8,6 +8,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./core/config.js";
+import { declineWrite, type ToolCatalogEntry } from "./core/guard.js";
 import { runGit } from "./core/git.js";
 import { collectMetrics } from "./core/metrics.js";
 import { SYSTEM_PROMPT_EN, SYSTEM_PROMPT_RU } from "./core/prompt.js";
@@ -2196,6 +2197,12 @@ const TOOLS = [
   },
 ] as const;
 
+/**
+ * The tool catalog, exported so `oc-pilot guard` can publish coverage that is
+ * derived from the same annotations an MCP client already receives.
+ */
+export const TOOL_CATALOG: readonly ToolCatalogEntry[] = TOOLS;
+
 type McpProfile = "compact" | "full";
 
 const METRICS_TOOL = {
@@ -2207,6 +2214,9 @@ const METRICS_TOOL = {
 
 const COMPACT_TOOL_NAMES = new Set(["check", "review", "scan", "test_guard", "boundaries", "flight_prove"]);
 const COMPACT_TOOLS = TOOLS.filter((tool) => COMPACT_TOOL_NAMES.has(tool.name));
+
+/** The default `--mcp-profile=compact` catalog, published by `oc-pilot guard`. */
+export const TOOL_CATALOG_COMPACT: readonly ToolCatalogEntry[] = COMPACT_TOOLS;
 const COMPACT_PROMPT_NAMES = new Set(["review-my-diff", "secure-change", "preflight-before-commit"]);
 
 const PROMPTS = [
@@ -4963,90 +4973,8 @@ async function callSlop(input: JsonObject, cwd: string): Promise<ToolResult> {
 
 async function dispatchTool(name: string, input: JsonObject, cwd: string, readOnly: boolean): Promise<ToolResult> {
   if (readOnly) {
-    if (name === "intent" && stringArg(input, "action") === "set") {
-      throw new ToolInputError("intent set writes .oc-pilot/intent.json; start the MCP server with --allow-write");
-    }
-    if (name === "receipt_create") {
-      throw new ToolInputError("receipt_create writes a receipt and may run tests; start the MCP server with --allow-write");
-    }
-    if (name === "fix" && booleanArg(input, "apply")) {
-      throw new ToolInputError("fix apply is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "test_fix" && (stringArg(input, "command") || !stringArg(input, "log"))) {
-      throw new ToolInputError("running tests is disabled in read-only mode; pass a captured log or start the server with --allow-write");
-    }
-    if (name === "commit" && booleanArg(input, "apply")) {
-      throw new ToolInputError("commit apply is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "stats" && booleanArg(input, "clear")) {
-      throw new ToolInputError("stats clear is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if ((name === "sast" || name === "authz") && booleanArg(input, "update_baseline")) {
-      throw new ToolInputError("updating a baseline is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "mutate") {
-      throw new ToolInputError("mutation testing rewrites source files temporarily and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "battle" && booleanArg(input, "apply")) {
-      throw new ToolInputError("battle apply rewrites the working tree and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "cleanup" && booleanArg(input, "apply")) {
-      throw new ToolInputError("cleanup apply rewrites package.json and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "echo" && booleanArg(input, "submit")) {
-      throw new ToolInputError("echo submit sends telemetry and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "test_gen" && booleanArg(input, "apply")) {
-      throw new ToolInputError("test_gen apply writes test files and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "deps" && (booleanArg(input, "fix") || stringArg(input, "sbom"))) {
-      throw new ToolInputError("deps fix and sbom write files and are disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "antibody" && ["learn", "forget", "clear"].includes(stringArg(input, "action") ?? "")) {
-      throw new ToolInputError("antibody learn/forget/clear write .oc-pilot/antibodies.json and are disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "passport" && ["write", "clear"].includes(stringArg(input, "action") ?? "")) {
-      throw new ToolInputError("passport write/clear write .oc-pilot/passport.json and are disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "vaccine" && ["create", "forget", "clear"].includes(stringArg(input, "action") ?? "")) {
-      throw new ToolInputError("vaccine create/forget/clear write .oc-pilot/vaccines and are disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "mitosis" && stringArg(input, "action") === "apply") {
-      throw new ToolInputError("mitosis apply creates commits and a branch and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "scalpel" && booleanArg(input, "apply")) {
-      throw new ToolInputError("scalpel apply writes to the worktree and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "mayday" && stringArg(input, "action") === "rollback") {
-      throw new ToolInputError("mayday rollback creates a branch and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "beacon" && ["stamp", "clear"].includes(stringArg(input, "action") ?? "")) {
-      throw new ToolInputError("beacon stamp/clear write .oc-pilot/beacon.json and are disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "quarantine" && ["add", "remove", "clear"].includes(stringArg(input, "action") ?? "")) {
-      throw new ToolInputError("quarantine add/remove/clear write .oc-pilot/quarantine.json and are disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "mirage" && ["record", "clear"].includes(stringArg(input, "action") ?? "")) {
-      throw new ToolInputError("mirage record/clear write cassettes and are disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "warden" && stringArg(input, "action") === "init") {
-      throw new ToolInputError("warden init writes .oc-pilot/policy.json and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "honeypot" && (stringArg(input, "action") === "deploy" || stringArg(input, "action") === "remove")) {
-      throw new ToolInputError("honeypot deploy/remove writes files and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "apoptosis" && stringArg(input, "action") === "apply") {
-      throw new ToolInputError("apoptosis apply rewrites source files and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (name === "scan_injection" && booleanArg(input, "fix")) {
-      throw new ToolInputError("scan_injection fix writes files and is disabled in read-only mode; start the MCP server with --allow-write");
-    }
-    if (
-      name.startsWith("flight_") &&
-      ["flight_start", "flight_exec", "flight_note", "flight_checkpoint", "flight_end", "flight_replay", "flight_bisect", "flight_prove", "flight_delete", "flight_prune", "flight_restore", "flight_export"].includes(name)
-    ) {
-      throw new ToolInputError("flight write actions are disabled in read-only mode; start the MCP server with --allow-write");
-    }
+    const blocked = declineWrite(name, input);
+    if (blocked) throw new ToolInputError(blocked);
   }
   switch (name) {
     case "check":

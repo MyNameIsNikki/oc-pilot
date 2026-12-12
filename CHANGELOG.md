@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.185.0
+
+- Add `oc-pilot guard` (MCP group): a per-call coverage manifest a firewall can pin — each tool's policy, write actions and flags, confirm gates, compact profile and a `sha256:` digest read from the same gate tables `oc-pilot-mcp` enforces. `--check` fails on drift between a declaration and the enforced gate; `--json` emits the manifest.
+- Move the MCP read-only gate chain into `src/core/guard.ts`, so declarations and enforcement share one source of truth. Refusal texts and read-only behaviour are unchanged.
+- `doctor` now inventories every configured MCP server (Claude Code, Cursor, Gemini CLI, VS Code, Windsurf, OpenCode, ZCode, Codex and `.agents`) with its transport and, for oc-pilot, whether the entry is read-only or write-capable; a write-capable entry warns and servers without a coverage declaration are marked unknown.
+- `guard --verify <file>` checks an external coverage declaration against the enforced gates: a `tools` array or a name-to-policy map, with an optional digest. Declaring a real writer as read is an error, undeclared tools and over-strict policies are warnings, and a digest mismatch fails, so a firewall policy cannot silently drift from the server it guards.
+- Full test suite: 1081 passed, 0 failed, 5 platform-specific skips; version 0.185.0.
+
 ## 0.184.0
 
 - Harden injection, secret, diff, test-weakening, impact, and related analyzers against path, line-number, encoding, state-file, symlink, and scope edge cases.

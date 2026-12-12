@@ -24,7 +24,7 @@ export const COMMAND_GROUPS: Readonly<Record<string, CommandGroup>> = {
     butterfly: "butterfly", mutate: "mutate",
   } },
   mcp: { description: "Сервер, настройка и диагностика MCP", direct: "mcp", commands: {
-    serve: "mcp", setup: "setup", doctor: "doctor",
+    serve: "mcp", setup: "setup", doctor: "doctor", guard: "guard",
   } },
 };
 

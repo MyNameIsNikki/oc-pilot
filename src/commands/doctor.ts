@@ -61,6 +61,7 @@ export async function runDoctor(argv: string[]): Promise<number> {
       const icon = check.status === "ok" ? "✅" : check.status === "warn" ? "⚠️" : check.status === "error" ? "❌" : "ℹ️";
       process.stdout.write(`${icon} ${check.title}\n`);
       if (check.detail) process.stdout.write(`   ${check.detail}\n`);
+      for (const item of check.items ?? []) process.stdout.write(`   • ${item}\n`);
       if (check.fix) process.stdout.write(`   fix: ${check.fix}\n`);
     }
     process.stdout.write(

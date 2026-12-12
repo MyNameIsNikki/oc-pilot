@@ -21,6 +21,7 @@ interface Check {
   title: string;
   detail?: string;
   fix?: string;
+  items?: string[];
 }
 
 interface DoctorReport {
@@ -125,6 +126,155 @@ function mcpClients(cwd: string): string[] {
     }
   }
   return [...new Set(clients)];
+}
+
+export type McpTransport = "stdio" | "http" | "unknown";
+
+export interface McpInventoryEntry {
+  client: string;
+  server: string;
+  source: string;
+  transport: McpTransport;
+  /** true/false for oc-pilot entries; null for other servers, whose write surface is unknown. */
+  write: boolean | null;
+  reason: string;
+}
+
+const OC_PILOT_NAME = /^oc[-_]pilot/i;
+
+function classifyOcPilot(name: string, haystack: string): { write: boolean | null; reason: string } {
+  if (!OC_PILOT_NAME.test(name)) return { write: null, reason: "no coverage declaration" };
+  if (/--read-only(\s|$|"|')/.test(haystack)) return { write: false, reason: "--read-only" };
+  const disabled = /OC_PILOT_MCP_READ_ONLY\s*[:=]\s*"?false/i.test(haystack);
+  const allowWrite = /--allow-write(\s|$|"|')/.test(haystack);
+  if (disabled) return { write: true, reason: "OC_PILOT_MCP_READ_ONLY=false" };
+  if (allowWrite) return { write: true, reason: "--allow-write" };
+  return { write: false, reason: "read-only default" };
+}
+
+function mcpJsonServer(client: string, name: string, source: string, raw: unknown): McpInventoryEntry {
+  const entry = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const command = typeof entry.command === "string" ? entry.command : "";
+  const args = Array.isArray(entry.args) ? entry.args.filter((value): value is string => typeof value === "string") : [];
+  const url = typeof entry.url === "string" ? entry.url : "";
+  const env = entry.env && typeof entry.env === "object" && !Array.isArray(entry.env) ? JSON.stringify(entry.env) : "";
+  const transport: McpTransport = url ? "http" : command || args.length > 0 ? "stdio" : "unknown";
+  const { write, reason } = classifyOcPilot(name, [command, ...args, env].join(" "));
+  return { client, server: name, source, transport, write, reason };
+}
+
+function collectMcpServers(
+  client: string,
+  source: string,
+  root: Record<string, unknown> | undefined,
+  keys: string[],
+  entries: McpInventoryEntry[],
+): void {
+  for (const key of keys) {
+    const servers = objectAt(root, key);
+    if (!servers) continue;
+    for (const [name, raw] of Object.entries(servers)) entries.push(mcpJsonServer(client, name, source, raw));
+    return;
+  }
+}
+
+function tomlSections(text: string): Array<{ header: string; body: string }> {
+  const sections: Array<{ header: string; body: string }> = [];
+  let current: { header: string; body: string } | undefined;
+  for (const line of text.split(/\r?\n/)) {
+    const header = /^\s*\[([^\]]+)\]\s*$/.exec(line);
+    if (header) {
+      current = { header: header[1]!.trim(), body: "" };
+      sections.push(current);
+    } else if (current) {
+      current.body += `${line}\n`;
+    }
+  }
+  return sections;
+}
+
+function codexMcpServers(source: string, text: string): McpInventoryEntry[] {
+  const servers = new Map<string, { body: string; env: string }>();
+  for (const section of tomlSections(text)) {
+    const env = /^mcp_servers\.(.+)\.env$/.exec(section.header);
+    const plain = /^mcp_servers\.(.+)$/.exec(section.header);
+    const name = env?.[1] ?? plain?.[1];
+    if (!name) continue;
+    const current = servers.get(name) ?? { body: "", env: "" };
+    if (env) current.env += `${section.body}\n`;
+    else current.body += `${section.body}\n`;
+    servers.set(name, current);
+  }
+  const entries: McpInventoryEntry[] = [];
+  for (const [name, value] of servers) {
+    const command = /^\s*command\s*=\s*"([^"]*)"/m.exec(value.body)?.[1] ?? "";
+    const argsBlock = /^\s*args\s*=\s*\[([\s\S]*?)\]/m.exec(value.body)?.[1] ?? "";
+    const args = [...argsBlock.matchAll(/"([^"]*)"/g)].map((match) => match[1]!);
+    const { write, reason } = classifyOcPilot(name, [value.body, value.env].join(" "));
+    entries.push({
+      client: "Codex",
+      server: name,
+      source,
+      transport: command || args.length > 0 ? "stdio" : "unknown",
+      write,
+      reason,
+    });
+  }
+  return entries;
+}
+
+/** Lists MCP servers in every supported client config and whether oc-pilot entries can write. */
+export function mcpInventory(cwd: string): McpInventoryEntry[] {
+  const home = homedir();
+  const entries: McpInventoryEntry[] = [];
+  const jsonConfigs: Array<[string, string, string[]]> = [
+    ["Claude Code", join(cwd, ".mcp.json"), ["mcpServers"]],
+    ["Cursor", join(cwd, ".cursor", "mcp.json"), ["mcpServers"]],
+    ["Gemini CLI", join(cwd, ".gemini", "settings.json"), ["mcpServers"]],
+    ["VS Code", join(cwd, ".vscode", "mcp.json"), ["servers"]],
+    ["Generic .agents", join(cwd, ".agents", "mcp.json"), ["mcpServers"]],
+    ["Claude Code", join(home, ".claude.json"), ["mcpServers"]],
+    ["Gemini CLI", join(home, ".gemini", "settings.json"), ["mcpServers"]],
+    ["Windsurf", join(home, ".codeium", "windsurf", "mcp_config.json"), ["mcpServers"]],
+    ["Generic .agents", join(home, ".agents", "mcp.json"), ["mcpServers"]],
+  ];
+  for (const [client, path, keys] of jsonConfigs) {
+    if (!existsSync(path)) continue;
+    collectMcpServers(client, path, readJson(path), keys, entries);
+  }
+
+  const nestedConfigs: Array<[string, string]> = [
+    ["OpenCode", join(cwd, "opencode.json")],
+    ["OpenCode", join(cwd, ".opencode", "opencode.json")],
+    ["ZCode", join(cwd, ".zcode", "config.json")],
+    ["ZCode", join(home, ".zcode", "cli", "config.json")],
+  ];
+  for (const [client, path] of nestedConfigs) {
+    if (!existsSync(path)) continue;
+    const servers = objectAt(objectAt(readJson(path), "mcp"), "servers");
+    if (!servers) continue;
+    for (const [name, raw] of Object.entries(servers)) entries.push(mcpJsonServer(client, name, path, raw));
+  }
+
+  const codex = join(home, ".codex", "config.toml");
+  if (existsSync(codex)) {
+    try {
+      entries.push(...codexMcpServers(codex, readFileSync(codex, "utf8")));
+    } catch {
+      // Ignore an unreadable config.
+    }
+  }
+  return entries;
+}
+
+export function describeMcpEntry(entry: McpInventoryEntry): string {
+  const state =
+    entry.write === null
+      ? "unknown write surface (no coverage declaration)"
+      : entry.write
+        ? `WRITE ENABLED (${entry.reason})`
+        : "read-only";
+  return `${entry.client} · ${entry.server} — ${state}, ${entry.transport}`;
 }
 
 function checkEngine(ctx: CommandContext): Check[] {
@@ -449,12 +599,29 @@ export function diagnoseSetup(ctx: CommandContext, options: DoctorOptions): Doct
   });
 
   const clients = mcpClients(ctx.cwd);
+  const inventory = clients.length > 0 ? mcpInventory(ctx.cwd) : [];
+  const writeCapable = inventory.filter((entry) => entry.write === true);
+  const readOnly = writeCapable.length === 0 && inventory.length > 0;
   checks.push({
     id: "mcp",
-    status: clients.length > 0 ? "ok" : "warn",
-    title: clients.length > 0 ? `MCP configured: ${clients.join(", ")}` : "MCP is not configured for a detected client",
-    detail: clients.length > 0 ? undefined : "Optional, but this is how other agents call oc-pilot.",
-    fix: clients.length > 0 ? undefined : "oc-pilot setup --all",
+    status: clients.length === 0 || writeCapable.length > 0 ? "warn" : "ok",
+    title:
+      clients.length > 0
+        ? `MCP configured: ${clients.join(", ")}${writeCapable.length > 0 ? ` · ${writeCapable.length} write-capable` : readOnly ? " · read-only" : ""}`
+        : "MCP is not configured for a detected client",
+    detail:
+      clients.length === 0
+        ? "Optional, but this is how other agents call oc-pilot."
+        : writeCapable.length > 0
+          ? "Write-capable oc-pilot entries can change files, so a Guard-style firewall would hold their write tools."
+          : "Write tools stay blocked until --allow-write; servers without a coverage declaration are listed as unknown.",
+    fix:
+      clients.length === 0
+        ? "oc-pilot setup --all"
+        : writeCapable.length > 0
+          ? "Remove --allow-write (or OC_PILOT_MCP_READ_ONLY=false) from the client config."
+          : undefined,
+    items: inventory.length > 0 ? inventory.map(describeMcpEntry) : undefined,
   });
 
   const rules = join(ctx.cwd, ".oc-pilot", "rules.md");

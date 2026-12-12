@@ -117,6 +117,7 @@ const FULL_HELP = `oc-pilot ${VERSION} — AI-ревью, разбор тест�
   slop        Slop Index 0-100: дубликаты, мёртвый код, churn и TODO-кладбище
   setup       Установить MCP-сервер в Claude Code, Cursor, OpenCode, Codex, Gemini, DeepSeek Harness, VS Code
   doctor      Проверить установку, движок, ключи, git и MCP-конфиги
+  guard       Манифест покрытия MCP: что безопасно, что требует --allow-write
   mcp         Запустить MCP-сервер (stdio или --http)
   init        Создать .oc-pilot.json
   version     Показать версию

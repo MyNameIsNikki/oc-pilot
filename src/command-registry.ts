@@ -84,6 +84,7 @@ const COMMANDS: Readonly<Record<string, CommandLoader>> = {
   slop: () => import("./commands/slop.js").then((m) => m.runSlop),
   setup: () => import("./commands/setup.js").then((m) => m.runSetup),
   doctor: () => import("./commands/doctor.js").then((m) => m.runDoctor),
+  guard: () => import("./commands/guard.js").then((m) => m.runGuard),
   mcp: () => import("./mcp.js").then((m) => m.runMcp),
   demo: () => import("./commands/demo.js").then((m) => m.runDemo),
   metrics: () => import("./commands/metrics.js").then((m) => m.runMetrics),

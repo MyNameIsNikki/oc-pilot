@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve as resolvePath } from "node:path";
 import { test } from "node:test";
 import { runDoctor, versionInvocation } from "./doctor.js";
+import { describeMcpEntry, mcpInventory } from "../core/doctor.js";
 import { cacheKey, cacheRoot, cacheStats } from "../core/cache.js";
 import { HOOK_MARKER } from "./install-hook.js";
 import { VERSION } from "../version.js";
@@ -216,5 +217,109 @@ test("doctor keeps foreign hooks alone and prunes expired cache with --fix", asy
     assert.equal(cacheStats(dir)?.entries ?? 0, 0, "expired entries must be pruned");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+async function withHome<T>(home: string, run: () => Promise<T> | T): Promise<T> {
+  const keys = ["HOME", "USERPROFILE"] as const;
+  const previous = keys.map((key) => process.env[key]);
+  for (const key of keys) process.env[key] = home;
+  try {
+    return await run();
+  } finally {
+    keys.forEach((key, index) => {
+      const value = previous[index];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+}
+
+test("doctor inventories MCP servers and flags write-capable oc-pilot entries", async () => {
+  const dir = makeRepo("oc-pilot-doctor-mcp-");
+  const home = mkdtempSync(join(tmpdir(), "oc-pilot-doctor-home-"));
+  const cleanup = (path: string): void => {
+    rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  };
+  try {
+    const readOnlyConfig = join(dir, ".mcp.json");
+    writeFileSync(
+      readOnlyConfig,
+      JSON.stringify({
+        mcpServers: {
+          "oc-pilot": { command: "node", args: ["dist/mcp.js"] },
+          foreign: { command: "other-mcp" },
+        },
+      }),
+    );
+
+    const readOnly = await withHome(home, () => mcpInventory(dir));
+    const own = readOnly.find((entry) => entry.server === "oc-pilot");
+    const other = readOnly.find((entry) => entry.server === "foreign");
+    assert.equal(own?.client, "Claude Code");
+    assert.equal(own?.source, readOnlyConfig);
+    assert.equal(own?.write, false);
+    assert.equal(own?.reason, "read-only default");
+    assert.equal(own?.transport, "stdio");
+    assert.equal(other?.write, null, "a foreign server has no coverage declaration");
+    assert.match(readOnly.map(describeMcpEntry).join("\n"), /oc-pilot — read-only, stdio/);
+    assert.match(readOnly.map(describeMcpEntry).join("\n"), /foreign — unknown write surface/);
+
+    writeFileSync(
+      readOnlyConfig,
+      JSON.stringify({ mcpServers: { "oc-pilot": { command: "node", args: ["dist/mcp.js", "--allow-write"] } } }),
+    );
+    const writable = await withHome(home, () => mcpInventory(dir));
+    assert.equal(writable[0]?.write, true);
+    assert.equal(writable[0]?.reason, "--allow-write");
+
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    writeFileSync(
+      join(home, ".codex", "config.toml"),
+      [
+        "[mcp_servers.oc-pilot]",
+        'command = "node"',
+        'args = ["dist/mcp.js"]',
+        "",
+        "[mcp_servers.oc-pilot.env]",
+        'OC_PILOT_MCP_READ_ONLY = "false"',
+        "",
+        "[mcp_servers.other]",
+        'command = "other-mcp"',
+        "",
+      ].join("\n"),
+    );
+    const codex = await withHome(home, () => mcpInventory(dir));
+    const codexOwn = codex.find((entry) => entry.client === "Codex" && entry.server === "oc-pilot");
+    const codexOther = codex.find((entry) => entry.client === "Codex" && entry.server === "other");
+    assert.equal(codexOwn?.write, true);
+    assert.equal(codexOwn?.reason, "OC_PILOT_MCP_READ_ONLY=false");
+    assert.equal(codexOther?.write, null);
+
+    const original = process.stdout.write;
+    let output = "";
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      output += chunk.toString();
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      const code = await withHome(home, () => runDoctor(doctorArgs(dir, ["--json"])));
+      assert.equal(code, 0);
+    } finally {
+      process.stdout.write = original;
+    }
+
+    const report = JSON.parse(output) as {
+      checks: Array<{ id: string; status: string; title: string; items?: string[] }>;
+    };
+    const mcp = report.checks.find((check) => check.id === "mcp");
+    assert.ok(mcp);
+    assert.equal(mcp.status, "warn");
+    assert.match(mcp.title, /write-capable/);
+    assert.ok(mcp.items?.some((item) => item.includes("oc-pilot") && item.includes("WRITE ENABLED")));
+    assert.ok(mcp.items?.some((item) => item.includes("Codex") && item.includes("WRITE ENABLED")));
+  } finally {
+    cleanup(dir);
+    cleanup(home);
   }
 });
