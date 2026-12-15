@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.186.0
+
+- `guard --save` pins the coverage manifest to `.oc-pilot/coverage.json`; `guard --check` now compares that pinned file with the current build and fails when the pin is stale or declares a writer as read, so a firewall cannot be bound to an outdated digest.
+- `doctor` lists foreign MCP servers even when no oc-pilot client is configured, marking their write surface as unknown instead of hiding them.
+- Full test suite: 1083 passed, 0 failed, 5 platform-specific skips; version 0.186.0.
+
 ## 0.185.0
 
 - Add `oc-pilot guard` (MCP group): a per-call coverage manifest a firewall can pin — each tool's policy, write actions and flags, confirm gates, compact profile and a `sha256:` digest read from the same gate tables `oc-pilot-mcp` enforces. `--check` fails on drift between a declaration and the enforced gate; `--json` emits the manifest.

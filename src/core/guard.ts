@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 
+/** Repo-relative path of the pinned coverage manifest written by `guard --save`. */
+export const COVERAGE_PIN = ".oc-pilot/coverage.json";
+
 /**
  * Coverage declarations for the MCP tool surface.
  *

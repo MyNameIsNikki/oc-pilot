@@ -144,11 +144,13 @@ const OC_PILOT_NAME = /^oc[-_]pilot/i;
 
 function classifyOcPilot(name: string, haystack: string): { write: boolean | null; reason: string } {
   if (!OC_PILOT_NAME.test(name)) return { write: null, reason: "no coverage declaration" };
-  if (/--read-only(\s|$|"|')/.test(haystack)) return { write: false, reason: "--read-only" };
-  const disabled = /OC_PILOT_MCP_READ_ONLY\s*[:=]\s*"?false/i.test(haystack);
+  const readOnlyFlag = /--read-only(\s|$|"|')/.test(haystack);
   const allowWrite = /--allow-write(\s|$|"|')/.test(haystack);
-  if (disabled) return { write: true, reason: "OC_PILOT_MCP_READ_ONLY=false" };
+  if (readOnlyFlag && allowWrite) return { write: null, reason: "invalid: --read-only and --allow-write are mutually exclusive" };
+  if (readOnlyFlag) return { write: false, reason: "--read-only" };
   if (allowWrite) return { write: true, reason: "--allow-write" };
+  const disabled = /OC_PILOT_MCP_READ_ONLY\s*[:=]\s*"?false/i.test(haystack);
+  if (disabled) return { write: true, reason: "OC_PILOT_MCP_READ_ONLY=false" };
   return { write: false, reason: "read-only default" };
 }
 
@@ -599,28 +601,30 @@ export function diagnoseSetup(ctx: CommandContext, options: DoctorOptions): Doct
   });
 
   const clients = mcpClients(ctx.cwd);
-  const inventory = clients.length > 0 ? mcpInventory(ctx.cwd) : [];
+  const inventory = mcpInventory(ctx.cwd);
   const writeCapable = inventory.filter((entry) => entry.write === true);
-  const readOnly = writeCapable.length === 0 && inventory.length > 0;
+  const configured = clients.length > 0;
+  const readOnly = configured && writeCapable.length === 0 && inventory.length > 0;
   checks.push({
     id: "mcp",
-    status: clients.length === 0 || writeCapable.length > 0 ? "warn" : "ok",
-    title:
-      clients.length > 0
-        ? `MCP configured: ${clients.join(", ")}${writeCapable.length > 0 ? ` · ${writeCapable.length} write-capable` : readOnly ? " · read-only" : ""}`
+    status: configured ? (writeCapable.length > 0 ? "warn" : "ok") : inventory.length > 0 ? "info" : "warn",
+    title: configured
+      ? `MCP configured: ${clients.join(", ")}${writeCapable.length > 0 ? ` · ${writeCapable.length} write-capable` : readOnly ? " · read-only" : ""}`
+      : inventory.length > 0
+        ? `MCP: oc-pilot is not configured · ${inventory.length} other server(s)`
         : "MCP is not configured for a detected client",
-    detail:
-      clients.length === 0
-        ? "Optional, but this is how other agents call oc-pilot."
-        : writeCapable.length > 0
-          ? "Write-capable oc-pilot entries can change files, so a Guard-style firewall would hold their write tools."
-          : "Write tools stay blocked until --allow-write; servers without a coverage declaration are listed as unknown.",
-    fix:
-      clients.length === 0
-        ? "oc-pilot setup --all"
-        : writeCapable.length > 0
-          ? "Remove --allow-write (or OC_PILOT_MCP_READ_ONLY=false) from the client config."
-          : undefined,
+    detail: configured
+      ? writeCapable.length > 0
+        ? "Write-capable oc-pilot entries can change files, so a Guard-style firewall would hold their write tools."
+        : "Write tools stay blocked until --allow-write; servers without a coverage declaration are listed as unknown."
+      : inventory.length > 0
+        ? "Other servers are listed with unknown write surfaces, so no guard can judge them until they declare coverage."
+        : "Optional, but this is how other agents call oc-pilot.",
+    fix: !configured
+      ? "oc-pilot setup --all"
+      : writeCapable.length > 0
+        ? "Remove --allow-write (or OC_PILOT_MCP_READ_ONLY=false) from the client config."
+        : undefined,
     items: inventory.length > 0 ? inventory.map(describeMcpEntry) : undefined,
   });
 

@@ -273,6 +273,38 @@ test("doctor inventories MCP servers and flags write-capable oc-pilot entries", 
     assert.equal(writable[0]?.write, true);
     assert.equal(writable[0]?.reason, "--allow-write");
 
+    writeFileSync(
+      readOnlyConfig,
+      JSON.stringify({
+        mcpServers: {
+          "oc-pilot": {
+            command: "node",
+            args: ["dist/mcp.js", "--read-only", "--allow-write"],
+            env: { OC_PILOT_MCP_READ_ONLY: "true" },
+          },
+        },
+      }),
+    );
+    const conflictingFlags = await withHome(home, () => mcpInventory(dir));
+    assert.equal(conflictingFlags[0]?.write, null, "invalid mutually exclusive arguments must not be reported as valid");
+    assert.match(conflictingFlags[0]?.reason ?? "", /mutually exclusive/);
+
+    writeFileSync(
+      readOnlyConfig,
+      JSON.stringify({
+        mcpServers: {
+          "oc-pilot": {
+            command: "node",
+            args: ["dist/mcp.js", "--read-only"],
+            env: { OC_PILOT_MCP_READ_ONLY: "false" },
+          },
+        },
+      }),
+    );
+    const conflictingEnv = await withHome(home, () => mcpInventory(dir));
+    assert.equal(conflictingEnv[0]?.write, false, "explicit --read-only overrides the environment default");
+    assert.equal(conflictingEnv[0]?.reason, "--read-only");
+
     mkdirSync(join(home, ".codex"), { recursive: true });
     writeFileSync(
       join(home, ".codex", "config.toml"),
@@ -318,6 +350,51 @@ test("doctor inventories MCP servers and flags write-capable oc-pilot entries", 
     assert.match(mcp.title, /write-capable/);
     assert.ok(mcp.items?.some((item) => item.includes("oc-pilot") && item.includes("WRITE ENABLED")));
     assert.ok(mcp.items?.some((item) => item.includes("Codex") && item.includes("WRITE ENABLED")));
+  } finally {
+    cleanup(dir);
+    cleanup(home);
+  }
+});
+
+test("doctor lists foreign MCP servers even without an oc-pilot client", async () => {
+  const dir = makeRepo("oc-pilot-doctor-mcp-foreign-");
+  const home = mkdtempSync(join(tmpdir(), "oc-pilot-doctor-home-"));
+  const cleanup = (path: string): void => {
+    rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  };
+  try {
+    writeFileSync(
+      join(dir, ".mcp.json"),
+      JSON.stringify({ mcpServers: { foreign: { command: "other-mcp", args: ["--serve"] } } }),
+    );
+
+    const inventory = await withHome(home, () => mcpInventory(dir));
+    assert.equal(inventory.length, 1);
+    assert.equal(inventory[0]?.server, "foreign");
+    assert.equal(inventory[0]?.write, null);
+
+    const original = process.stdout.write;
+    let output = "";
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      output += chunk.toString();
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      const code = await withHome(home, () => runDoctor(doctorArgs(dir, ["--json"])));
+      assert.equal(code, 0);
+    } finally {
+      process.stdout.write = original;
+    }
+
+    const report = JSON.parse(output) as {
+      checks: Array<{ id: string; status: string; title: string; fix?: string; items?: string[] }>;
+    };
+    const mcp = report.checks.find((check) => check.id === "mcp");
+    assert.ok(mcp);
+    assert.equal(mcp.status, "info");
+    assert.match(mcp.title, /oc-pilot is not configured · 1 other server/);
+    assert.equal(mcp.fix, "oc-pilot setup --all");
+    assert.ok(mcp.items?.some((item) => item.includes("foreign") && item.includes("unknown write surface")));
   } finally {
     cleanup(dir);
     cleanup(home);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -128,6 +128,50 @@ test("guard --verify accepts its own manifest and rejects a tampered one", () =>
     const broken = join(dir, "broken.json");
     writeFileSync(broken, "{not json");
     assert.equal(runCli(["guard", "--verify", broken]).status, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("guard --save pins the manifest and --check catches a stale pin", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-guard-pin-"));
+  try {
+    const saved = runCli(["guard", "--save", "--json"], dir);
+    assert.equal(saved.status, 0, saved.stderr);
+    const pinPath = join(dir, ".oc-pilot", "coverage.json");
+    const pinnedManifest = JSON.parse(readFileSync(pinPath, "utf8")) as Manifest;
+    assert.equal(pinnedManifest.server, "oc-pilot");
+    assert.match(pinnedManifest.digest, /^sha256:[0-9a-f]{64}$/);
+    assert.equal(pinnedManifest.tools.length, 99);
+
+    const checked = runCli(["guard", "--check", "--json"], dir);
+    assert.equal(checked.status, 0, checked.stderr);
+    const report = JSON.parse(checked.stdout) as {
+      ok: boolean;
+      pinned: { file: string; ok: boolean; errors: string[] };
+    };
+    assert.equal(report.ok, true);
+    assert.equal(report.pinned.file, ".oc-pilot/coverage.json");
+    assert.equal(report.pinned.ok, true);
+    assert.deepEqual(report.pinned.errors, []);
+
+    writeFileSync(
+      pinPath,
+      JSON.stringify({
+        tools: pinnedManifest.tools.map((tool) => ({
+          tool: tool.tool,
+          policy: tool.tool === "stats" ? "read" : tool.policy,
+        })),
+        digest: pinnedManifest.digest,
+      }),
+    );
+    const stale = runCli(["guard", "--check"], dir);
+    assert.equal(stale.status, 1);
+    assert.match(stale.stderr, /stats: declared read but the server requires --allow-write/);
+    assert.match(stale.stderr, /guard --save/);
+
+    assert.equal(runCli(["guard", "--save", "--check"], dir).status, 2);
+    assert.equal(runCli(["guard", "--save", "--verify", pinPath], dir).status, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
