@@ -1,8 +1,8 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
-  "name": "io.github.mynameisnikki/oc-pilot",
-  "description": "Local AI code review, tested fixes, test-failure analysis and secret scanning for agent CLIs",
-  "version": "0.5.2",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.MyNameIsNikki/oc-pilot",
+  "description": "Local AI code review, tested fixes, test-failure analysis and secret scanning for agent CLIs.",
+  "version": "0.187.0",
   "repository": {
     "url": "https://github.com/MyNameIsNikki/oc-pilot",
     "source": "github"
@@ -10,9 +10,9 @@
   "website_url": "https://github.com/MyNameIsNikki/oc-pilot#readme",
   "packages": [
     {
-      "registry_type": "npm",
+      "registryType": "npm",
       "identifier": "oc-pilot",
-      "version": "0.5.2",
+      "version": "0.187.0",
       "transport": {
         "type": "stdio"
       }

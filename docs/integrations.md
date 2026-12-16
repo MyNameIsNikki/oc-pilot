@@ -13,6 +13,11 @@ There are two integration levels:
 The MCP server is local, stores no code, and sends data only to the model
 provider configured for the selected engine.
 
+The official MCP Registry entry is `io.github.MyNameIsNikki/oc-pilot`. Install
+the npm package with `npx -y oc-pilot@0.187.0 mcp --read-only` or use the
+client-specific setup instructions below. Registry metadata is published from
+the repository's `server.json`.
+
 ## Requirements
 
 - Node.js 22+
@@ -466,7 +471,7 @@ server. Add it to `~/.dsh/profiles/web/cordis.patch.yml`:
         serverName: oc_pilot
         transport: stdio
         command: npx
-args: ['-y', 'oc-pilot@0.186.0', 'mcp', '--cwd', '/absolute/path/to/project']
+args: ['-y', 'oc-pilot@0.187.0', 'mcp', '--cwd', '/absolute/path/to/project']
         toolCallTimeoutMs: 300000
 ```
 
@@ -562,7 +567,7 @@ The repository also ships a composite action, so the whole gate is:
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0
-- uses: MyNameIsNikki/oc-pilot@v0.186.0
+- uses: MyNameIsNikki/oc-pilot@v0.187.0
   with:
     command: scan
     args: --base origin/${{ github.base_ref }} --fail-on-secrets
@@ -659,7 +664,7 @@ The repository ships `.pre-commit-hooks.yaml`, so the standard
 ```yaml
 repos:
   - repo: https://github.com/MyNameIsNikki/oc-pilot
-  rev: v0.186.0
+  rev: v0.187.0
     hooks:
       - id: oc-pilot-secrets  # oc-pilot scan --staged
       - id: oc-pilot-review   # oc-pilot review --staged --fail-on critical --fail-on-secrets

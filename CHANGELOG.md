@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.187.0
+
+- Publish oc-pilot in the official MCP Registry with the verified npm ownership marker and current stdio package metadata.
+- Full test suite: 1083 passed, 0 failed, 5 platform-specific skips; version 0.187.0.
+
 ## 0.186.0
 
 - `guard --save` pins the coverage manifest to `.oc-pilot/coverage.json`; `guard --check` now compares that pinned file with the current build and fails when the pin is stale or declares a writer as read, so a firewall cannot be bound to an outdated digest.
