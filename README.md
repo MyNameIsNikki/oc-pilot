@@ -1,8 +1,8 @@
 # oc-pilot
 
-## Keep AI-generated code reviewable before it reaches your branch
+## A local evidence gate for AI-generated code changes
 
-AI-generated diffs can hide a removed assertion, leaked secret or risky route. `oc-pilot` is a local CLI and MCP server that checks the selected change and records review evidence before commit or pull request.
+AI-generated diffs can hide a removed assertion, leaked secret or risky route. `oc-pilot` is a local CLI and MCP server for checking a selected diff before commit or pull request, then recording what was checked. Its standard preflight is deterministic and works without sending code to a model or hosted review service.
 
 [![npm](https://img.shields.io/npm/v/oc-pilot?label=npm)](https://www.npmjs.com/package/oc-pilot)
 [![CI](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml)
@@ -46,15 +46,15 @@ The useful unit of review is the change, not the entire repository. `oc-pilot` k
 
 The project is designed to answer **what was checked and what remains uncertain**. A passing check, a model verdict, or a valid signature does not prove production correctness.
 
-## Where it fits in your review workflow
+## How it differs from AI code reviewers
 
-| Approach | Best suited for | What `oc-pilot` adds |
+| | Model-backed PR reviewers | `oc-pilot` |
 | --- | --- | --- |
-| Manual review | Human judgment, context and design decisions | Repeatable diff checks and a structured report to review. |
-| Conventional CI | Running the project's configured checks on commits | Local preflight and agent-facing MCP; `flight prove` reruns one chosen command across recorded trees. |
-| `oc-pilot` | Reviewing agent changes before commit or PR | Works alongside both; it does not replace either. |
+| Primary strength | Semantic review, repository context, and hosted team workflows (varies by product) | Local, repeatable checks on the selected diff and recorded evidence for a human to inspect. |
+| Model or service | Often central to review; data handling depends on the provider and deployment | Not needed for standard preflight after installation. Model-backed review and patch generation are optional workflows. |
+| Main tradeoff | Broader reasoning and collaboration features can come with provider, service, or plan requirements | Heuristic checks are narrower: they can miss real issues and do not replace semantic review, project tests, or CI. |
 
-No comparative speed or vulnerability-detection benchmark is published. The included `demo` demonstrates one synthetic fail-to-pass case, not a benchmark. `oc-pilot` complements human review and CI; it does not replace either.
+These categories overlap, and individual products differ. This is a product-scope comparison, not a claim that `oc-pilot` detects more bugs or runs faster. No comparative speed or vulnerability-detection benchmark is published. The included `demo` demonstrates one synthetic fail-to-pass case, not a benchmark. Use `oc-pilot` alongside human review and CI, not instead of them.
 
 ## GitHub topics
 
