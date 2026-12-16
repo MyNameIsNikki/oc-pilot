@@ -10,6 +10,8 @@
 
 [English](README.md) · [Справочник команд](docs/reference.ru.md) · [Интеграции](docs/integrations.md) · [История изменений](CHANGELOG.md)
 
+[Карточка MCP в Glama](https://glama.ai/mcp/servers/MyNameIsNikki/oc-pilot) — инструменты сервера и информация о карточке.
+
 **Демо:** `npx -y oc-pilot@latest demo` · **Проверить staged diff:** `npx -y oc-pilot@latest check preflight --staged`
 
 ### Демонстрация

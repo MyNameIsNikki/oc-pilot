@@ -10,6 +10,8 @@ AI-generated diffs can hide a removed assertion, leaked secret or risky route. `
 
 [Русский](README.ru.md) · [Command reference](docs/reference.md) · [Integrations](docs/integrations.md) · [Changelog](CHANGELOG.md)
 
+[Glama MCP listing](https://glama.ai/mcp/servers/MyNameIsNikki/oc-pilot) — browse the server's tools and listing details.
+
 **Try the demo:** `npx -y oc-pilot@latest demo` · **Review staged changes:** `npx -y oc-pilot@latest check preflight --staged`
 
 ### Watch the workflow
