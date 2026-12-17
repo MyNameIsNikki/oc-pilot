@@ -66,7 +66,7 @@ const TOOLS = [
   {
     name: "review",
     description:
-      "Review a git diff (or a supplied unified diff) for bugs, security issues and language idioms. Returns the Markdown review and structured findings as JSON.",
+      "Review the current git diff, or a supplied unified diff, for bugs, security issues, test regressions and language-specific mistakes. Read-only: returns a Markdown summary and structured findings without changing files.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -247,7 +247,7 @@ const TOOLS = [
   {
     name: "scan",
     description:
-      "Offline secret scan of a git diff (no model call). Returns findings with masked previews and exits nonzero when critical secrets are found.",
+      "Scan the current git diff, or a supplied unified diff, for accidentally exposed secrets. Offline and read-only: returns masked previews and severity findings without changing files.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -485,7 +485,7 @@ const TOOLS = [
   {
     name: "test_guard",
     description:
-      "Offline guard against weakened tests in a diff: skipped or focused tests, removed assertions, commented checks, raised timeouts, strict matchers replaced by existence checks, @ts-ignore, empty catch blocks and deleted tests. Read-only and free of model calls; findings do not fail unless fail_on_weakening is set.",
+      "Detect weakened tests in the current diff, including skipped or focused tests, removed assertions, commented checks, raised timeouts, weaker matchers, @ts-ignore, empty catches and deleted tests. Offline and read-only; findings fail the policy only when fail_on_weakening is true.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -776,7 +776,7 @@ const TOOLS = [
   {
     name: "boundaries",
     description:
-      "Check added imports against .oc-pilot/architecture.json layer rules: a file matched by a rule's from pattern must not import anything matched by its deny list. Reports file, line, import and rule reason. Offline and free of model calls; fail_on_violation returns exit code 1 on any violation.",
+      "Check imports added by the current diff against .oc-pilot/architecture.json layer rules. Reports the file, line, imported module and rule reason when a deny rule is crossed. Offline and read-only; fail_on_violation marks violations as a failed policy.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1094,7 +1094,7 @@ const TOOLS = [
   {
     name: "check",
     description:
-      "Run the complete offline read-only quality gate for the current change. Use this first when asked whether a change is safe to commit. Accepts at most one change selector: staged, unstaged, base, diff, or include_untracked. Returns status pass, fail, or incomplete, compact check summaries, and one safe next command; never returns finding details, source excerpts, or secret values. A fail is a policy verdict, not a tool error. Incomplete means one or more checks could not run; do not treat it as pass.",
+      "Run the complete offline, read-only quality gate for the current change. Use this first to decide whether a change is safe to commit. Returns pass, fail or incomplete, compact check summaries and one safe next command; never returns finding details, source excerpts or secret values. A fail is a policy verdict, not a tool error.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1773,7 +1773,7 @@ const TOOLS = [
   {
     name: "flight_prove",
     description:
-      "Prove a claim by running a check at the flight base commit, every checkpoint and the current tree. Needs --allow-write.",
+      "Prove a claim by running the supplied command at the flight base commit, every checkpoint and the current tree. Writes temporary worktrees and runs commands, so it requires --allow-write; returns the evidence for each step.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: "object",

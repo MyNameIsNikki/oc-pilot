@@ -49,8 +49,29 @@ test("MCP compact profile exposes only its supported tools and prompts over stdi
     ], [], "default");
     assert.equal(status, 0, stderr);
     const byId = new Map(responses.map((response) => [response.id, response]));
-    const tools = byId.get(1)?.result as { tools: Array<{ name: string }> };
+    const tools = byId.get(1)?.result as {
+      tools: Array<{
+        name: string;
+        description?: string;
+        annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+      }>;
+    };
     assert.deepEqual(tools.tools.map(({ name }) => name).sort(), ["boundaries", "check", "flight_prove", "review", "scan", "test_guard"]);
+    for (const tool of tools.tools) {
+      assert.ok((tool.description?.length ?? 0) >= 80, `${tool.name} needs a useful description`);
+      assert.equal(tool.annotations?.destructiveHint, false, `${tool.name} must remain non-destructive`);
+    }
+    for (const name of ["boundaries", "check", "review", "scan", "test_guard"]) {
+      assert.equal(tools.tools.find((tool) => tool.name === name)?.annotations?.readOnlyHint, true, `${name} must remain read-only`);
+    }
+    assert.equal(tools.tools.find((tool) => tool.name === "flight_prove")?.annotations?.readOnlyHint, false);
+    const byName = new Map(tools.tools.map((tool) => [tool.name, tool.description ?? ""]));
+    assert.match(byName.get("check") ?? "", /quality gate.*current change/i);
+    assert.match(byName.get("review") ?? "", /git diff.*structured findings/i);
+    assert.match(byName.get("scan") ?? "", /secrets.*masked previews/i);
+    assert.match(byName.get("test_guard") ?? "", /weakened tests.*fail_on_weakening/i);
+    assert.match(byName.get("boundaries") ?? "", /imports.*architecture\.json/i);
+    assert.match(byName.get("flight_prove") ?? "", /requires --allow-write/i);
     const prompts = byId.get(2)?.result as { prompts: Array<{ name: string }> };
     assert.deepEqual(prompts.prompts.map(({ name }) => name).sort(), ["preflight-before-commit", "review-my-diff", "secure-change"]);
     const blocked = byId.get(3)?.result as { isError: boolean; content: Array<{ text: string }> };

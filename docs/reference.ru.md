@@ -916,7 +916,7 @@ const TOKEN = "sk-proj-..."; // oc-pilot:ignore-secret
 
 ## MCP-сервер
 
-Запись в официальном Registry: [`io.github.MyNameIsNikki/oc-pilot`](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.MyNameIsNikki%2Foc-pilot). Запуск: `npx -y oc-pilot@0.187.0 mcp --read-only`; метаданные и маркер владения npm поддерживаются в `server.json` и `package.json` (`mcpName`).
+Запись в официальном Registry: [`io.github.MyNameIsNikki/oc-pilot`](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.MyNameIsNikki%2Foc-pilot). Запуск: `npx -y oc-pilot@0.188.0 mcp --read-only`; метаданные и маркер владения npm поддерживаются в `server.json` и `package.json` (`mcpName`).
 
 `oc-pilot-mcp` — MCP-сервер для Claude Code, Codex, Cursor, Gemini CLI, OpenCode, ZCode и любых клиентов с `.agents/mcp.json`. Он даёт агенту инструменты `review`, `invariants`, `test_fix`, `fix`, `test_gen`, `docgen`, `custom`, `scan`, `commit`, `stats`, `slop`, `mutate`, `fuzz`, `bankruptcy`, `query_ast`, `sandbox`, `hivemind_status`, `flaky`, `impact`, `deps`, `coverage`, `reviewers`, `test_guard`, `env_sync`, `mock_leak`, `ecosystem_verify`, `pack`, `pack_hologram`, `zoom_symbol`, `contract_drift`, `anti_regression`, `boundaries`, `test_plan`, `compliance_verify`, `brag`, `cleanup`, `arch_diff`, `roast`, `cinema`, `bounty`, `autopsy`, `echo`, `sast`, `preflight`, `ready`, `receipt_verify`, а модель и доступ к репозиторию остаются в вашем CLI.
 

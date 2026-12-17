@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.188.0
+
+- Clarify the six default MCP tool descriptions in `tools/list`: target input, offline/read-only behavior, result shape, and the write permission required by `flight_prove`.
+- Add protocol-level regression checks for compact-profile descriptions and safety annotations.
+- Full test suite: 1083 passed, 0 failed, 5 platform-specific skips; version 0.188.0.
+
 ## 0.187.0
 
 - Publish oc-pilot in the official MCP Registry with the verified npm ownership marker and current stdio package metadata.
