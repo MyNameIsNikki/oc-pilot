@@ -111,9 +111,10 @@ test("MCP metrics exposes only aggregates from an operator-configured source", (
         durations_ms: { count: 1, p50: 45, p95: 45, max: 45 },
       });
       assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
-      const rejected = responses[2].result as { isError: boolean; content: Array<{ text: string }> };
+      const rejected = responses[2].result as { isError: boolean; content: Array<{ text: string }>; structuredContent?: { code?: string } };
       assert.equal(rejected.isError, true);
       assert.match(rejected.content[0].text, /takes no arguments/);
+      assert.equal(rejected.structuredContent?.code, "INVALID_INPUT");
       assert.doesNotMatch(JSON.stringify(responses), /PRIVATE_|PrivateExceptionLabel|operator\.log|CLIENT_PATH/);
     }
     const disabled = runServer(dir, requests.slice(0, 2));
@@ -125,6 +126,8 @@ test("MCP metrics exposes only aggregates from an operator-configured source", (
     const unavailable = runServer(dir, requests.slice(1, 2), ["--metrics-logs", "missing-private.log"], "default");
     assert.equal(unavailable.status, 0, unavailable.stderr);
     assert.match(JSON.stringify(unavailable.responses[0]), /Metrics unavailable/);
+    const unavailableResult = unavailable.responses[0]?.result as { structuredContent?: { code?: string } };
+    assert.equal(unavailableResult.structuredContent?.code, "METRICS_UNAVAILABLE");
     assert.doesNotMatch(JSON.stringify(unavailable.responses[0]), /missing-private/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

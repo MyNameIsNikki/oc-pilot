@@ -6015,13 +6015,21 @@ async function processMessage(message: JsonObject, cwd: string, readOnly: boolea
       const args = params?.arguments;
       const input = asObject(args);
       if (args !== undefined && (!input || Object.keys(input).length !== 0)) {
-        return rpcResult(id, { content: [{ type: "text", text: "metrics takes no arguments. Call it with an empty object." }], isError: true });
+        return rpcResult(id, {
+          content: [{ type: "text", text: "metrics takes no arguments. Call it with an empty object." }],
+          structuredContent: { code: "INVALID_INPUT" },
+          isError: true,
+        });
       }
       try {
         const structuredContent = { ...collectMetrics(metricsLogs) };
         return rpcResult(id, { content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent });
       } catch {
-        return rpcResult(id, { content: [{ type: "text", text: "Metrics unavailable. Ask the operator to check the configured log source and collection limits." }], isError: true });
+        return rpcResult(id, {
+          content: [{ type: "text", text: "Metrics unavailable. Ask the operator to check the configured log source and collection limits." }],
+          structuredContent: { code: "METRICS_UNAVAILABLE" },
+          isError: true,
+        });
       }
     }
     if (!OFFLINE_TOOLS.has(name) && maxToolCalls > 0 && toolCallsUsed >= maxToolCalls) {

@@ -1,12 +1,16 @@
 # Changelog
 
+## 0.191.0
+
+- Add stable structured MCP errors for invalid `metrics` arguments (`INVALID_INPUT`) and unavailable configured metrics sources (`METRICS_UNAVAILABLE`), preserving readable error messages.
+
 ## 0.190.0
 
 - Return stable `structuredContent.code` values for MCP input and policy denials while preserving existing error text: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED` and `CONFIRMATION_REQUIRED`.
 - Add stable MCP error codes for unknown tools, tools unavailable in the compact profile, and exhausted model-call budgets.
 - Add regression coverage for confirmation denials from `mitosis apply` and `mayday rollback`.
 - Expose the enforced MCP tool coverage manifest at `oc-pilot://coverage`, including write/confirmation policy, compact profile, server version and digest for firewall clients.
-- Full test suite: 1084 passed, 0 failed, 5 platform-specific skips; version 0.190.0.
+- Full test suite: 1084 passed, 0 failed, 5 platform-specific skips; version 0.191.0.
 
 ## 0.188.0
 
