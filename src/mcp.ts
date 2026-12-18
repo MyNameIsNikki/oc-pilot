@@ -2832,7 +2832,22 @@ const PROMPTS = [
   },
 ] as const;
 
-class ToolInputError extends Error {}
+type ToolErrorCode = "INVALID_INPUT" | "WRITE_PERMISSION_REQUIRED" | "CONFIRMATION_REQUIRED";
+
+class ToolInputError extends Error {
+  constructor(message: string, readonly code: ToolErrorCode = "INVALID_INPUT") {
+    super(message);
+    this.name = "ToolInputError";
+  }
+}
+
+function writePermissionError(message: string): ToolInputError {
+  return new ToolInputError(message, "WRITE_PERMISSION_REQUIRED");
+}
+
+function confirmationError(message: string): ToolInputError {
+  return new ToolInputError(message, "CONFIRMATION_REQUIRED");
+}
 
 class ResourceError extends Error {}
 
@@ -4314,7 +4329,7 @@ async function callMitosis(input: JsonObject, cwd: string): Promise<ToolResult> 
   try {
     const action = stringArg(input, "action", true)!;
     if (action === "apply" && !booleanArg(input, "confirm")) {
-      throw new ToolInputError("mitosis apply needs confirm=true");
+      throw confirmationError("mitosis apply needs confirm=true");
     }
     const args = ["mitosis", action, "--json"];
     const strategy = stringArg(input, "strategy");
@@ -4352,7 +4367,7 @@ async function callIntent(input: JsonObject, cwd: string): Promise<ToolResult> {
     const action = stringArg(input, "action", true)!;
     const confirm = booleanArg(input, "confirm");
     if (action === "set" && confirm !== true) {
-      throw new ToolInputError("intent set writes .oc-pilot/intent.json; call again with confirm=true after reviewing the criteria");
+      throw confirmationError("intent set writes .oc-pilot/intent.json; call again with confirm=true after reviewing the criteria");
     }
     if (action === "set" && (stringArg(input, "criteria_file") || stringArg(input, "request_file"))) {
       throw new ToolInputError("intent set accepts criteria or criteria_text, not file paths");
@@ -4421,7 +4436,7 @@ async function callScalpel(input: JsonObject, cwd: string): Promise<ToolResult> 
 async function callMayday(input: JsonObject, cwd: string): Promise<ToolResult> {
   const action = stringArg(input, "action", true)!;
   if (action === "rollback" && !booleanArg(input, "confirm")) {
-    throw new ToolInputError("mayday rollback needs confirm=true");
+    throw confirmationError("mayday rollback needs confirm=true");
   }
   const args = ["mayday", action, "--json"];
   const good = stringArg(input, "good");
@@ -4946,7 +4961,7 @@ async function callReceiptVerify(input: JsonObject, cwd: string): Promise<ToolRe
 
 async function callReceiptCreate(input: JsonObject, cwd: string): Promise<ToolResult> {
   if (booleanArg(input, "confirm") !== true) {
-    throw new ToolInputError("receipt_create requires confirm=true; this writes a receipt and may run project tests");
+    throw confirmationError("receipt_create requires confirm=true; this writes a receipt and may run project tests");
   }
   const include = pathListArg(input, "injection_include");
   const exclude = pathListArg(input, "injection_exclude");
@@ -4989,7 +5004,7 @@ async function callSlop(input: JsonObject, cwd: string): Promise<ToolResult> {
 async function dispatchTool(name: string, input: JsonObject, cwd: string, readOnly: boolean): Promise<ToolResult> {
   if (readOnly) {
     const blocked = declineWrite(name, input);
-    if (blocked) throw new ToolInputError(blocked);
+    if (blocked) throw writePermissionError(blocked);
   }
   switch (name) {
     case "check":
@@ -6044,7 +6059,11 @@ async function processMessage(message: JsonObject, cwd: string, readOnly: boolea
       return rpcResult(id, result);
     } catch (error) {
       if (error instanceof ToolInputError) {
-        return rpcResult(id, { content: [{ type: "text", text: error.message }], isError: true });
+        return rpcResult(id, {
+          content: [{ type: "text", text: error.message }],
+          structuredContent: { code: error.code },
+          isError: true,
+        });
       }
       return rpcResult(id, {
         content: [{ type: "text", text: `oc-pilot failed: ${error instanceof Error ? error.message : String(error)}` }],

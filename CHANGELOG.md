@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.189.0
+
+- Return stable `structuredContent.code` values for MCP input and policy denials while preserving existing error text: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED` and `CONFIRMATION_REQUIRED`.
+- Full test suite: 1083 passed, 0 failed, 5 platform-specific skips; version 0.189.0.
+
 ## 0.188.0
 
 - Clarify the six default MCP tool descriptions in `tools/list`: target input, offline/read-only behavior, result shape, and the write permission required by `flight_prove`.
@@ -9,6 +14,7 @@
 ## Unreleased
 
 - Expose the enforced MCP tool coverage manifest at `oc-pilot://coverage`, including write/confirmation policy, compact profile, server version and digest for firewall clients.
+- Return stable `structuredContent.code` values for MCP input and policy denials while preserving the existing error text: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED` and `CONFIRMATION_REQUIRED`.
 
 ## 0.187.0
 

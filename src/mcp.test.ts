@@ -311,13 +311,15 @@ test("MCP is read-only by default and rejects paths outside the project", () => 
 
     assert.equal(status, 0, stderr);
     const byId = new Map(responses.map((response) => [response.id, response]));
-    const pathResult = byId.get(1)?.result as { isError?: boolean; content?: Array<{ text: string }> } | undefined;
+    const pathResult = byId.get(1)?.result as { isError?: boolean; content?: Array<{ text: string }>; structuredContent?: { code?: string } } | undefined;
     assert.equal(pathResult?.isError, true);
     assert.match(pathResult?.content?.[0]?.text ?? "", /inside the project/);
+    assert.equal(pathResult?.structuredContent?.code, "INVALID_INPUT");
 
-    const fixResult = byId.get(2)?.result as { isError?: boolean; content?: Array<{ text: string }> } | undefined;
+    const fixResult = byId.get(2)?.result as { isError?: boolean; content?: Array<{ text: string }>; structuredContent?: { code?: string } } | undefined;
     assert.equal(fixResult?.isError, true);
     assert.match(fixResult?.content?.[0]?.text ?? "", /read-only/);
+    assert.equal(fixResult?.structuredContent?.code, "WRITE_PERMISSION_REQUIRED");
 
     const testResult = byId.get(3)?.result as { isError?: boolean; content?: Array<{ text: string }> } | undefined;
     assert.equal(testResult?.isError, true);
@@ -1393,25 +1395,35 @@ test("MCP receipt_create requires write permission and explicit confirmation", (
     writeFileSync(join(dir, "app.ts"), "export const value = 1;\n", "utf8");
     git(["add", "."]);
     git(["commit", "-m", "init"]);
-    const requests = (args: { confirm: boolean; command?: string }) => [
+    const requests = (args: Record<string, unknown>) => [
       { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } },
       { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "receipt_create", arguments: args } },
     ];
     const readOnly = runServer(dir, requests({ confirm: true }), ["--read-only"], "full");
     const denied = readOnly.responses.find((response) => response.id === 2)?.result as
-      | { isError?: boolean; content?: Array<{ text: string }> }
+      | { isError?: boolean; content?: Array<{ text: string }>; structuredContent?: { code?: string } }
       | undefined;
     assert.equal(denied?.isError, true, readOnly.stderr);
     assert.match(denied?.content?.[0]?.text ?? "", /--allow-write/);
+    assert.equal(denied?.structuredContent?.code, "WRITE_PERMISSION_REQUIRED");
     assert.equal(existsSync(join(dir, ".git", "oc-pilot", "receipt.json")), false);
 
     const unconfirmed = runServer(dir, requests({ confirm: false }), ["--allow-write"]);
     const refused = unconfirmed.responses.find((response) => response.id === 2)?.result as
-      | { isError?: boolean; content?: Array<{ text: string }> }
+      | { isError?: boolean; content?: Array<{ text: string }>; structuredContent?: { code?: string } }
       | undefined;
     assert.equal(refused?.isError, true, unconfirmed.stderr);
     assert.match(refused?.content?.[0]?.text ?? "", /confirm=true/);
+    assert.equal(refused?.structuredContent?.code, "CONFIRMATION_REQUIRED");
     assert.equal(existsSync(join(dir, ".git", "oc-pilot", "receipt.json")), false);
+
+    const malformed = runServer(dir, requests({ confirm: "yes" }), ["--allow-write"]);
+    const invalid = malformed.responses.find((response) => response.id === 2)?.result as
+      | { isError?: boolean; content?: Array<{ text: string }>; structuredContent?: { code?: string } }
+      | undefined;
+    assert.equal(invalid?.isError, true, malformed.stderr);
+    assert.match(invalid?.content?.[0]?.text ?? "", /confirm.*boolean/i);
+    assert.equal(invalid?.structuredContent?.code, "INVALID_INPUT");
 
     const created = runServer(dir, requests({ confirm: true }), ["--allow-write"]);
     const result = created.responses.find((response) => response.id === 2)?.result as
