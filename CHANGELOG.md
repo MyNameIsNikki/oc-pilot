@@ -6,6 +6,10 @@
 - Add protocol-level regression checks for compact-profile descriptions and safety annotations.
 - Full test suite: 1083 passed, 0 failed, 5 platform-specific skips; version 0.188.0.
 
+## Unreleased
+
+- Expose the enforced MCP tool coverage manifest at `oc-pilot://coverage`, including write/confirmation policy, compact profile, server version and digest for firewall clients.
+
 ## 0.187.0
 
 - Publish oc-pilot in the official MCP Registry with the verified npm ownership marker and current stdio package metadata.

@@ -8,7 +8,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./core/config.js";
-import { declineWrite, type ToolCatalogEntry } from "./core/guard.js";
+import { buildManifest, declineWrite, type ToolCatalogEntry } from "./core/guard.js";
 import { runGit } from "./core/git.js";
 import { collectMetrics } from "./core/metrics.js";
 import { SYSTEM_PROMPT_EN, SYSTEM_PROMPT_RU } from "./core/prompt.js";
@@ -2858,6 +2858,12 @@ const RESOURCES = [
     mimeType: "application/json",
   },
   {
+    uri: "oc-pilot://coverage",
+    name: "MCP tool coverage policy",
+    description: "Current per-tool read/write and confirmation policy with a SHA-256 digest, as JSON.",
+    mimeType: "application/json",
+  },
+  {
     uri: "oc-pilot://prompt/en",
     name: "Review system prompt (English)",
     description: "The built-in English system prompt used for model calls.",
@@ -3072,6 +3078,15 @@ function readResourceText(uri: string, cwd: string): { mimeType: string; text: s
       mimeType: "application/json",
       text: JSON.stringify({ version: VERSION, protocol: PROTOCOL_VERSION }, null, 2),
     };
+  }
+
+  if (kind === "coverage") {
+    const manifest = buildManifest(
+      TOOL_CATALOG,
+      VERSION,
+      TOOL_CATALOG_COMPACT.map((tool) => tool.name),
+    );
+    return { mimeType: "application/json", text: JSON.stringify(manifest, null, 2) };
   }
 
   if (kind === "prompt") {

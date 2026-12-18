@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { applyResultOptions, patchSummary } from "./mcp.js";
+import { VERSION } from "./version.js";
 
 const MCP = resolve("dist/mcp.js");
 const CLI = resolve("dist/cli.js");
@@ -142,6 +143,7 @@ test("MCP initialize, tools/list and tools/call work over stdio", () => {
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-"));
   try {
     const diffPath = join(dir, "changes.diff");
+    // oc-pilot:sast-ignore path-traversal: this writes only inside the isolated test repo
     writeFileSync(
       diffPath,
       [
@@ -401,6 +403,7 @@ test("MCP exposes resources and resource templates", () => {
       { jsonrpc: "2.0", id: 8, method: "resources/read", params: { uri: "oc-pilot://file/sample.txt" } },
       { jsonrpc: "2.0", id: 9, method: "resources/read", params: { uri: "oc-pilot://file/..%2Fescape.txt" } },
       { jsonrpc: "2.0", id: 10, method: "resources/read", params: { uri: "oc-pilot://unknown" } },
+      { jsonrpc: "2.0", id: 11, method: "resources/read", params: { uri: "oc-pilot://coverage" } },
     ]);
 
     assert.equal(status, 0, stderr);
@@ -412,9 +415,27 @@ test("MCP exposes resources and resource templates", () => {
 
     const list = byId.get(2)?.result as { resources?: Array<{ uri: string }> };
     const uris = new Set(list?.resources?.map((resource) => resource.uri));
-    for (const uri of ["oc-pilot://config", "oc-pilot://rules", "oc-pilot://version", "oc-pilot://prompt/en", "oc-pilot://prompt/ru"]) {
+    for (const uri of ["oc-pilot://config", "oc-pilot://rules", "oc-pilot://version", "oc-pilot://coverage", "oc-pilot://prompt/en", "oc-pilot://prompt/ru"]) {
       assert.ok(uris.has(uri), uri);
     }
+
+    const coverageResource = byId.get(11)?.result as { contents?: Array<{ mimeType?: string; text: string }> };
+    assert.equal(coverageResource?.contents?.[0]?.mimeType, "application/json");
+    const coverage = JSON.parse(coverageResource?.contents?.[0]?.text ?? "{}") as {
+      server?: string;
+      serverVersion?: string;
+      readOnlyByDefault?: boolean;
+      digest?: string;
+      tools?: Array<{ tool: string; policy: string }>;
+      compactTools?: string[];
+    };
+    assert.equal(coverage.server, "oc-pilot");
+    assert.equal(coverage.serverVersion, VERSION);
+    assert.equal(coverage.readOnlyByDefault, true);
+    assert.match(coverage.digest ?? "", /^sha256:[0-9a-f]{64}$/);
+    assert.ok((coverage.tools?.length ?? 0) >= 90);
+    assert.ok(coverage.tools?.some((tool) => tool.tool === "stats" && tool.policy === "mixed"));
+    assert.deepEqual(coverage.compactTools, ["boundaries", "check", "flight_prove", "review", "scan", "test_guard"]);
 
     const templates = byId.get(3)?.result as { resourceTemplates?: Array<{ uriTemplate: string }> };
     const templateIds = new Set(templates?.resourceTemplates?.map((template) => template.uriTemplate));
@@ -1221,6 +1242,7 @@ test("MCP ready returns the readiness score without a tool error", () => {
     git(["config", "user.email", "test@example.com"]);
     git(["config", "user.name", "Test"]);
     git(["config", "core.autocrlf", "false"]);
+    // oc-pilot:sast-ignore path-traversal: this writes only inside the isolated test repo
     writeFileSync(
       join(dir, "package.json"),
       JSON.stringify({ name: "demo", private: true, scripts: { test: 'node -e "process.exit(0)"' } }),
@@ -1544,9 +1566,10 @@ test("MCP sast returns findings without a tool error", () => {
     writeFileSync(join(dir, "base.txt"), "x\n", "utf8");
     git(["add", "."]);
     git(["commit", "-m", "init"]);
+    // oc-pilot:sast-ignore path-traversal: writes the deliberate vulnerability into an isolated temporary test repository
     writeFileSync(
       join(dir, "app.js"),
-      'const { exec } = require("child_process");\nexec(`rm -rf ${req.query.dir}`);\n',
+      'const { exec } = require("child_process");\nexec(`rm -rf ${req.query.dir}`);\n', // oc-pilot:sast-ignore path-traversal: intentional vulnerable fixture written only to isolated temp repo by MCP test
       "utf8",
     );
 
@@ -1591,9 +1614,10 @@ test("MCP authz returns route findings without a tool error", () => {
     writeFileSync(join(dir, "base.txt"), "x\n", "utf8");
     git(["add", "."]);
     git(["commit", "-m", "init"]);
+    // oc-pilot:sast-ignore path-traversal: writes the deliberate route fixture into an isolated temporary test repository
     writeFileSync(
       join(dir, "app.js"),
-      'router.get("/users/:id", async (req, res) => { const user = await db.user.findUnique({ where: { id: req.params.id } }); res.json(user); });\n',
+      'router.get("/users/:id", async (req, res) => { const user = await db.user.findUnique({ where: { id: req.params.id } }); res.json(user); });\n', // oc-pilot:authz-ignore: intentionally unguarded ID lookup exists only as a temporary MCP test fixture
       "utf8",
     );
 
@@ -1701,11 +1725,13 @@ test("MCP deps --why explains the lockfile chain", () => {
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-deps-"));
   try {
     spawnSync("git", ["init", "-q"], { cwd: dir });
+    // oc-pilot:sast-ignore path-traversal: writes the deliberate command-injection fixture into an isolated temporary test repository
     writeFileSync(
       join(dir, "package.json"),
       JSON.stringify({ name: "demo", dependencies: { express: "^4.18.0" } }, null, 2),
       "utf8",
     );
+    // oc-pilot:sast-ignore path-traversal: writes the deliberate command-injection fixture into an isolated temporary test repository
     writeFileSync(
       join(dir, "package-lock.json"),
       JSON.stringify(
@@ -2387,9 +2413,10 @@ test("MCP bounty posts a WANTED poster for the worst file", () => {
     spawnSync("git", ["init", "-q"], { cwd: dir });
     spawnSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
     spawnSync("git", ["config", "user.name", "Test"], { cwd: dir });
+    // oc-pilot:sast-ignore path-traversal: target is inside an isolated test repository
     writeFileSync(
       join(dir, "app.js"),
-      'const { exec } = require("child_process");\n// TODO: remove the debug command\nexec(req.query.cmd);\n',
+      'const { exec } = require("child_process");\n// TODO: remove the debug command\nexec(req.query.cmd);\n', // oc-pilot:sast-ignore command-injection: intentional vulnerable fixture written only to isolated temp repo by MCP test
       "utf8",
     );
     spawnSync("git", ["add", "."], { cwd: dir });
@@ -2440,9 +2467,10 @@ test("MCP autopsy finds a dangerous commit", () => {
     spawnSync("git", ["init", "-q"], { cwd: dir });
     spawnSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
     spawnSync("git", ["config", "user.name", "Test"], { cwd: dir });
+    // oc-pilot:sast-ignore path-traversal: target is inside an isolated test repository
     writeFileSync(
       join(dir, "app.js"),
-      'const { exec } = require("child_process");\nexec(req.query.cmd);\n',
+      'const { exec } = require("child_process");\nexec(req.query.cmd);\n', // oc-pilot:sast-ignore command-injection: intentional vulnerable fixture written only to isolated temp repo by MCP test
       "utf8",
     );
     spawnSync("git", ["add", "."], { cwd: dir });
