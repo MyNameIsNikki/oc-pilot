@@ -13,6 +13,7 @@
 
 ## Unreleased
 
+- Add protocol regression coverage for `CONFIRMATION_REQUIRED` responses from `mitosis apply` and `mayday rollback`.
 - Expose the enforced MCP tool coverage manifest at `oc-pilot://coverage`, including write/confirmation policy, compact profile, server version and digest for firewall clients.
 - Return stable `structuredContent.code` values for MCP input and policy denials while preserving the existing error text: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED` and `CONFIRMATION_REQUIRED`.
 

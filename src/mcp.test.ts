@@ -1438,6 +1438,31 @@ test("MCP receipt_create requires write permission and explicit confirmation", (
   }
 });
 
+test("MCP destructive confirmation denials use stable structured codes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-confirmation-codes-"));
+  try {
+    const { status, responses, stderr } = runServer(dir, [
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "mitosis", arguments: { action: "apply" } } },
+      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "mayday", arguments: { action: "rollback" } } },
+    ], ["--allow-write"]);
+    assert.equal(status, 0, stderr);
+    const results = new Map(responses.map((response) => [response.id, response.result as
+      | { isError?: boolean; content?: Array<{ text: string }>; structuredContent?: { code?: string } }
+      | undefined]));
+    const mitosis = results.get(2);
+    assert.equal(mitosis?.isError, true);
+    assert.match(mitosis?.content?.[0]?.text ?? "", /mitosis apply needs confirm=true/);
+    assert.equal(mitosis?.structuredContent?.code, "CONFIRMATION_REQUIRED");
+    const mayday = results.get(3);
+    assert.equal(mayday?.isError, true);
+    assert.match(mayday?.content?.[0]?.text ?? "", /mayday rollback needs confirm=true/);
+    assert.equal(mayday?.structuredContent?.code, "CONFIRMATION_REQUIRED");
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test("MCP receipt_create returns the persisted receipt when project tests fail", () => {
   const dir = mkdtempSync(join(tmpdir(), "oc-pilot-mcp-receipt-failed-tests-"));
   try {
