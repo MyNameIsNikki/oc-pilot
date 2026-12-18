@@ -75,9 +75,10 @@ test("MCP compact profile exposes only its supported tools and prompts over stdi
     assert.match(byName.get("flight_prove") ?? "", /requires --allow-write/i);
     const prompts = byId.get(2)?.result as { prompts: Array<{ name: string }> };
     assert.deepEqual(prompts.prompts.map(({ name }) => name).sort(), ["preflight-before-commit", "review-my-diff", "secure-change"]);
-    const blocked = byId.get(3)?.result as { isError: boolean; content: Array<{ text: string }> };
+    const blocked = byId.get(3)?.result as { isError: boolean; content: Array<{ text: string }>; structuredContent?: { code?: string } };
     assert.equal(blocked.isError, true);
     assert.match(blocked.content[0]?.text ?? "", /compact profile.*--mcp-profile=full/);
+    assert.equal(blocked.structuredContent?.code, "PROFILE_UNAVAILABLE");
     assert.equal(byId.get(4)?.error?.code, -32602);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -119,6 +120,8 @@ test("MCP metrics exposes only aggregates from an operator-configured source", (
     assert.equal(disabled.status, 0, disabled.stderr);
     assert.doesNotMatch(JSON.stringify(disabled.responses[0]), /"name":"metrics"/);
     assert.match(JSON.stringify(disabled.responses[1]), /Unknown tool: metrics/);
+    const unknown = disabled.responses[1]?.result as { structuredContent?: { code?: string } };
+    assert.equal(unknown.structuredContent?.code, "UNKNOWN_TOOL");
     const unavailable = runServer(dir, requests.slice(1, 2), ["--metrics-logs", "missing-private.log"], "default");
     assert.equal(unavailable.status, 0, unavailable.stderr);
     assert.match(JSON.stringify(unavailable.responses[0]), /Metrics unavailable/);
@@ -3196,9 +3199,10 @@ test("MCP stops model-backed tools after the call budget", () => {
       ["--max-calls", "1"],
     );
 
-    const blocked = responses.find((response) => response.id === 3)?.result as { isError?: boolean; content?: Array<{ text: string }> };
+    const blocked = responses.find((response) => response.id === 3)?.result as { isError?: boolean; content?: Array<{ text: string }>; structuredContent?: { code?: string } };
     assert.equal(blocked?.isError, true);
     assert.match(blocked?.content?.[0]?.text ?? "", /budget/i);
+    assert.equal(blocked?.structuredContent?.code, "CALL_BUDGET_EXHAUSTED");
 
     const offline = responses.find((response) => response.id === 4)?.result as { isError?: boolean; content?: Array<{ text: string }> };
     assert.doesNotMatch(offline?.content?.[0]?.text ?? "", /budget/i);

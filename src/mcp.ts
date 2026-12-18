@@ -2832,7 +2832,13 @@ const PROMPTS = [
   },
 ] as const;
 
-type ToolErrorCode = "INVALID_INPUT" | "WRITE_PERMISSION_REQUIRED" | "CONFIRMATION_REQUIRED";
+type ToolErrorCode =
+  | "INVALID_INPUT"
+  | "WRITE_PERMISSION_REQUIRED"
+  | "CONFIRMATION_REQUIRED"
+  | "UNKNOWN_TOOL"
+  | "PROFILE_UNAVAILABLE"
+  | "CALL_BUDGET_EXHAUSTED";
 
 class ToolInputError extends Error {
   constructor(message: string, readonly code: ToolErrorCode = "INVALID_INPUT") {
@@ -5995,10 +6001,15 @@ async function processMessage(message: JsonObject, cwd: string, readOnly: boolea
       return rpcError(id, -32602, "Invalid params: tools/call requires a tool name");
     }
     if (!tools.some((tool) => tool.name === name)) {
-      const text = profile === "compact" && TOOLS.some((tool) => tool.name === name)
+      const profileUnavailable = profile === "compact" && TOOLS.some((tool) => tool.name === name);
+      const text = profileUnavailable
         ? `Tool not available in the compact profile: ${name}. Ask the operator to start the server with --mcp-profile=full.`
         : `Unknown tool: ${name}`;
-      return rpcResult(id, { content: [{ type: "text", text }], isError: true });
+      return rpcResult(id, {
+        content: [{ type: "text", text }],
+        structuredContent: { code: profileUnavailable ? "PROFILE_UNAVAILABLE" : "UNKNOWN_TOOL" },
+        isError: true,
+      });
     }
     if (name === "metrics" && metricsLogs) {
       const args = params?.arguments;
@@ -6021,6 +6032,7 @@ async function processMessage(message: JsonObject, cwd: string, readOnly: boolea
             text: `Tool budget exhausted (${maxToolCalls} model-backed calls per session). Restart the server to reset, raise --max-calls, or use the offline tools: ${offlineTools}.`,
           },
         ],
+        structuredContent: { code: "CALL_BUDGET_EXHAUSTED" },
         isError: true,
       });
     }

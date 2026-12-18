@@ -1,21 +1,18 @@
 # Changelog
 
-## 0.189.0
+## 0.190.0
 
 - Return stable `structuredContent.code` values for MCP input and policy denials while preserving existing error text: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED` and `CONFIRMATION_REQUIRED`.
-- Full test suite: 1083 passed, 0 failed, 5 platform-specific skips; version 0.189.0.
+- Add stable MCP error codes for unknown tools, tools unavailable in the compact profile, and exhausted model-call budgets.
+- Add regression coverage for confirmation denials from `mitosis apply` and `mayday rollback`.
+- Expose the enforced MCP tool coverage manifest at `oc-pilot://coverage`, including write/confirmation policy, compact profile, server version and digest for firewall clients.
+- Full test suite: 1084 passed, 0 failed, 5 platform-specific skips; version 0.190.0.
 
 ## 0.188.0
 
 - Clarify the six default MCP tool descriptions in `tools/list`: target input, offline/read-only behavior, result shape, and the write permission required by `flight_prove`.
 - Add protocol-level regression checks for compact-profile descriptions and safety annotations.
 - Full test suite: 1083 passed, 0 failed, 5 platform-specific skips; version 0.188.0.
-
-## Unreleased
-
-- Add protocol regression coverage for `CONFIRMATION_REQUIRED` responses from `mitosis apply` and `mayday rollback`.
-- Expose the enforced MCP tool coverage manifest at `oc-pilot://coverage`, including write/confirmation policy, compact profile, server version and digest for firewall clients.
-- Return stable `structuredContent.code` values for MCP input and policy denials while preserving the existing error text: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED` and `CONFIRMATION_REQUIRED`.
 
 ## 0.187.0
 
