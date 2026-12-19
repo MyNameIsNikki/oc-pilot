@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.194.0
+
+- Add the same stable `decision` field (`pass`, `fail`, `incomplete`) to MCP `check` results and advertise it in the tool output schema.
+- Keep the vaccine store cleanup test independent of temporary Git repository handles on Windows.
+- Full test suite: 1087 passed, 0 failed, 5 platform-specific skips; version 0.194.0.
+
 ## 0.193.0
 
 - Validate MCP preflight diff statistics and ensure top-level status agrees with check results before deriving the decision; inconsistent reports fail closed as incomplete.

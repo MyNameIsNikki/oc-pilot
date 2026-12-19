@@ -20,10 +20,42 @@ test("MCP check marks a malformed preflight report as incomplete", () => {
     assert.equal(result.isError, true);
     assert.equal(result.structuredContent?.code, "CHECK_INCOMPLETE");
     assert.equal(result.structuredContent?.status, "incomplete");
+    assert.equal(result.structuredContent?.decision, "incomplete");
     assert.deepEqual(result.structuredContent?.checks, []);
     assert.equal(result._meta?.exitCode, 2);
     assert.match(result.content[0]?.text ?? "", /preflight did not return a structured report/);
   }
+});
+
+test("MCP check prioritizes policy failures and marks otherwise-passing errors incomplete", () => {
+  const policyFailure = summarizeCheckResult({
+    content: [{ type: "text", text: "policy failure" }],
+    structuredContent: {
+      checks: [
+        { id: "secrets", status: "fail" },
+        { id: "tests", status: "skip" },
+      ],
+    },
+    _meta: { exitCode: 3, policyFailed: true },
+  });
+  assert.equal(policyFailure.structuredContent?.status, "fail");
+  assert.equal(policyFailure.structuredContent?.decision, "fail");
+  assert.equal(policyFailure.structuredContent?.complete, false);
+  assert.equal(policyFailure.isError, false);
+  assert.equal(policyFailure._meta?.exitCode, 1);
+  assert.equal(policyFailure._meta?.policyFailed, true);
+
+  const executionError = summarizeCheckResult({
+    content: [{ type: "text", text: "preflight could not finish" }],
+    structuredContent: { checks: [{ id: "secrets", status: "pass" }] },
+    isError: true,
+  });
+  assert.equal(executionError.structuredContent?.status, "incomplete");
+  assert.equal(executionError.structuredContent?.decision, "incomplete");
+  assert.equal(executionError.structuredContent?.complete, false);
+  assert.equal(executionError.isError, true);
+  assert.equal(executionError._meta?.exitCode, 2);
+  assert.equal(executionError._meta?.policyFailed, false);
 });
 
 test("MCP preflight exposes a stable decision and fails closed on malformed output", () => {
@@ -36,6 +68,7 @@ test("MCP preflight exposes a stable decision and fails closed on malformed outp
     },
   });
   assert.equal(pass.structuredContent?.decision, "pass");
+  assert.equal(pass.structuredContent?.status, "pass");
   assert.equal(pass.isError, undefined);
 
   const inconsistent = summarizePreflightResult({
@@ -57,16 +90,17 @@ test("MCP preflight exposes a stable decision and fails closed on malformed outp
   assert.equal(missingDiff.structuredContent?.decision, "incomplete");
   assert.equal(missingDiff.isError, true);
 
-  const inconsistentPass = summarizePreflightResult({
-    content: [{ type: "text", text: "status conflicts with checks" }],
+  const fail = summarizePreflightResult({
+    content: [{ type: "text", text: "policy failure" }],
     structuredContent: {
-      status: "pass",
+      status: "fail",
       checks: [{ id: "secrets", label: "Secrets", status: "fail", summary: "found", details: [] }],
       diff: { source: "diff", files: 1, additions: 1, deletions: 0 },
     },
   });
-  assert.equal(inconsistentPass.structuredContent?.decision, "incomplete");
-  assert.equal(inconsistentPass.isError, true);
+  assert.equal(fail.structuredContent?.decision, "fail");
+  assert.equal(fail.structuredContent?.status, "fail");
+  assert.equal(fail._meta?.policyFailed, true);
 
   const contradictory = summarizePreflightResult({
     content: [{ type: "text", text: "failed command" }],
@@ -587,9 +621,10 @@ test("MCP advertises slop and result caps in tools/list", () => {
     assert.deepEqual(check?.outputSchema, {
       type: "object",
       additionalProperties: false,
-      required: ["status", "checks", "next"],
+      required: ["status", "decision", "checks", "next"],
       properties: {
         status: { type: "string", enum: ["pass", "fail", "incomplete"] },
+        decision: { type: "string", enum: ["pass", "fail", "incomplete"] },
         complete: { type: "boolean" },
         checks: {
           type: "array",
@@ -613,10 +648,10 @@ test("MCP advertises slop and result caps in tools/list", () => {
     assert.ok(preflight, "preflight tool missing");
     assert.deepEqual(preflight.outputSchema, {
       type: "object",
-       required: ["status", "decision", "checks", "diff"],
-       properties: {
-         status: { type: "string", enum: ["pass", "fail", "incomplete"] },
-         decision: { type: "string", enum: ["pass", "fail", "incomplete"] },
+      required: ["status", "decision", "checks", "diff"],
+      properties: {
+        status: { type: "string", enum: ["pass", "fail", "incomplete"] },
+        decision: { type: "string", enum: ["pass", "fail", "incomplete"] },
         checks: {
           type: "array",
           items: {
@@ -1369,7 +1404,7 @@ test("MCP check returns a concise safe verdict for staged changes", () => {
     assert.equal(responses[0]?.result && (responses[0].result as { tools: Array<{ name: string }> }).tools.length, 6);
     const result = responses[1]?.result as {
       isError?: boolean;
-      structuredContent?: { status?: string; complete?: boolean; checks?: Array<{ id: string; status: string; summary: string }>; next?: string; code?: string };
+      structuredContent?: { status?: string; decision?: string; complete?: boolean; checks?: Array<{ id: string; status: string; summary: string }>; next?: string; code?: string };
       _meta?: { exitCode?: number };
     };
     assert.notEqual(result.isError, true, stderr);
@@ -1377,6 +1412,7 @@ test("MCP check returns a concise safe verdict for staged changes", () => {
     assert.equal(result.structuredContent?.complete, false);
     assert.equal(result._meta?.exitCode, 1);
     assert.ok(result.structuredContent?.checks?.some((check) => check.id === "secrets" && check.status === "fail"));
+    assert.equal(result.structuredContent?.decision, "fail");
     assert.ok(result.structuredContent?.next?.includes("oc-pilot check preflight"));
     assert.doesNotMatch(JSON.stringify(result), new RegExp(`${secretFixture}|app\\.ts|diff`));
     const invalid = responses[2]?.result as { isError?: boolean; content?: Array<{ text: string }>; structuredContent?: { code?: string } };

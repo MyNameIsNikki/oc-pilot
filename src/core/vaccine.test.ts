@@ -134,31 +134,33 @@ test("storeVaccine, listVaccines and runVaccines keep a working vaccine", async 
 });
 
 test("forgetVaccine and clearVaccines remove stored vaccines", () => {
-  const repo = makeRepo();
+  const dir = mkdtempSync(join(tmpdir(), "oc-pilot-vaccine-store-"));
+  const bug = "a".repeat(40);
+  const fix = "b".repeat(40);
   try {
-    const first = storeVaccine(repo.dir, {
-      bug: repo.bug,
-      fix: repo.fix,
+    const first = storeVaccine(dir, {
+      bug,
+      fix,
       command: "node --test {file}",
       reason: "first",
       test: hypothesis("2").test,
     });
-    const forgotten = forgetVaccine(repo.dir, first.id);
+    const forgotten = forgetVaccine(dir, first.id);
     assert.equal(forgotten.removed, true);
     assert.equal(forgotten.remaining, 0);
-    assert.equal(existsSync(join(repo.dir, first.testFile)), false);
+    assert.equal(existsSync(join(dir, first.testFile)), false);
 
-    storeVaccine(repo.dir, {
-      bug: repo.bug,
-      fix: repo.fix,
+    storeVaccine(dir, {
+      bug,
+      fix,
       command: "node --test {file}",
       reason: "second",
       test: hypothesis("3").test,
     });
-    assert.equal(clearVaccines(repo.dir).removed, 1);
-    assert.deepEqual(listVaccines(repo.dir).vaccines, []);
+    assert.equal(clearVaccines(dir).removed, 1);
+    assert.deepEqual(listVaccines(dir).vaccines, []);
   } finally {
-    removeRepo(repo.dir);
+    removeRepo(dir);
   }
 });
 

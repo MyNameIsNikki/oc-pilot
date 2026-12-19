@@ -65,9 +65,10 @@ const RESULT_PROPERTIES = {
 const CHECK_OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["status", "checks", "next"],
+  required: ["status", "decision", "checks", "next"],
   properties: {
     status: { type: "string", enum: ["pass", "fail", "incomplete"] },
+    decision: { type: "string", enum: ["pass", "fail", "incomplete"] },
     complete: { type: "boolean" },
     checks: {
       type: "array",
@@ -4207,6 +4208,7 @@ export function summarizeCheckResult(result: ToolResult): ToolResult {
       content: [{ type: "text", text: "Check incomplete: preflight did not return a structured report. Retry with `oc-pilot check preflight --json` and inspect the local CLI error." }],
       structuredContent: {
         status: "incomplete",
+        decision: "incomplete",
         checks: [],
         next: "oc-pilot check preflight --json",
         code: "CHECK_INCOMPLETE",
@@ -4232,7 +4234,7 @@ export function summarizeCheckResult(result: ToolResult): ToolResult {
     : incomplete
       ? "Resolve unavailable checks, then rerun `oc-pilot check preflight --staged`"
       : "No blocking findings; rerun `oc-pilot check preflight --staged` before committing staged changes";
-  const structuredContent = { status, complete: !incomplete, checks: summaries, next };
+  const structuredContent = { status, decision: status, complete: !incomplete, checks: summaries, next };
   return {
     content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
     structuredContent,
