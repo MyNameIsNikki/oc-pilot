@@ -419,7 +419,7 @@ oc-pilot preflight --staged --no-sast
 
 Dependency issues are scoped: preflight reports only problems in files the diff changes or packages named in added lines, so a legacy repository does not fail on the first run. Findings recorded in `.oc-pilot/baseline.json` are hidden by default, so the gate reports only new problems; `receipt` uses the same baseline. `--fail-on-issue` (default `high`) sets the gate for SAST, route authorization and dependency severity, and `--max-delta` (default 10 points) sets the Slop Index gate; each check can be disabled with `--no-secret-scan`, `--no-sast`, `--no-authz`, `--no-deps`, `--no-tests` or `--no-slop`. The exit code is 1 if any check fails and 0 otherwise, so one CI step replaces six.
 
-The JSON report is `{status, checks, diff}`, where each check carries `{id, label, status, summary, details}` with `status` equal to `pass`, `fail` or `skip`.
+The JSON report is `{status, decision, checks, diff}`, where `decision` is the stable `pass`, `fail` or `incomplete` verdict and each check carries `{id, label, status, summary, details}` with `status` equal to `pass`, `fail` or `skip`. A malformed or unavailable CLI report is normalized to `decision: "incomplete"` with a retry hint.
 
 ### `receipt`
 
@@ -964,9 +964,9 @@ Environment variables: `OC_PILOT_ENGINE`, `OC_PILOT_BASE_URL`, `OC_PILOT_API_KEY
 
 ## MCP server
 
-MCP input and policy errors preserve their readable `content` text and `isError: true`, and add `structuredContent.code`: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED`, `CONFIRMATION_REQUIRED`, `UNKNOWN_TOOL`, `PROFILE_UNAVAILABLE`, `CALL_BUDGET_EXHAUSTED` or `METRICS_UNAVAILABLE`. Clients can distinguish malformed arguments, policy denials, unavailable tools, and exhausted budgets without parsing error text. A `metrics` call with unexpected arguments returns `INVALID_INPUT`.
+MCP input and policy errors preserve their readable `content` text and `isError: true`, and add `structuredContent.code`: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED`, `CONFIRMATION_REQUIRED`, `UNKNOWN_TOOL`, `PROFILE_UNAVAILABLE`, `CALL_BUDGET_EXHAUSTED`, `METRICS_UNAVAILABLE` or `CHECK_INCOMPLETE`. Clients can distinguish malformed arguments, policy denials, unavailable tools, incomplete checks and exhausted budgets without parsing error text. A `metrics` call with unexpected arguments returns `INVALID_INPUT`. The canonical `check` tool also advertises an `outputSchema` in `tools/list` for its `pass`, `fail` and `incomplete` structured verdicts. The lower-level `preflight` tool advertises its schema too, covering gate statuses, diff statistics and injection scope.
 
-Registry entry: [`io.github.MyNameIsNikki/oc-pilot`](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.MyNameIsNikki%2Foc-pilot). Install with `npx -y oc-pilot@0.191.0 mcp --read-only`; metadata and npm ownership marker are maintained in `server.json` and `package.json` (`mcpName`).
+Registry entry: [`io.github.MyNameIsNikki/oc-pilot`](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.MyNameIsNikki%2Foc-pilot). Install with `npx -y oc-pilot@0.192.0 mcp --read-only`; metadata and npm ownership marker are maintained in `server.json` and `package.json` (`mcpName`).
 
 `oc-pilot-mcp` exposes the same recipes as MCP tools over stdio. This is the recommended way to embed oc-pilot in an agent: the agent calls a tool, and no prompt needs to be copied.
 

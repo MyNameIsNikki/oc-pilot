@@ -217,7 +217,7 @@ test("executeRecipeDetailed splits oversized diffs across multiple API calls", a
         timeoutSeconds: 30,
         repoContext: false,
       },
-      flags: { cwd: process.cwd(), json: false, dryRun: false, verbose: false, strict: false, github: false },
+      flags: { cwd: process.cwd(), json: false, dryRun: false, verbose: false, strict: false, github: false, noCache: true },
     };
 
     const execution = await executeRecipeDetailed(

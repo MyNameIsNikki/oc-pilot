@@ -4,12 +4,43 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { applyResultOptions, patchSummary } from "./mcp.js";
+import { applyResultOptions, patchSummary, summarizeCheckResult, summarizePreflightResult } from "./mcp.js";
 import { VERSION } from "./version.js";
 
 const MCP = resolve("dist/mcp.js");
 const CLI = resolve("dist/cli.js");
 const AWS_KEY = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
+
+test("MCP check marks a malformed preflight report as incomplete", () => {
+  for (const structuredContent of [{ message: "missing checks" }, { checks: [] }]) {
+    const result = summarizeCheckResult({
+      content: [{ type: "text", text: "legacy output" }],
+      structuredContent,
+    });
+    assert.equal(result.isError, true);
+    assert.equal(result.structuredContent?.code, "CHECK_INCOMPLETE");
+    assert.equal(result.structuredContent?.status, "incomplete");
+    assert.deepEqual(result.structuredContent?.checks, []);
+    assert.equal(result._meta?.exitCode, 2);
+    assert.match(result.content[0]?.text ?? "", /preflight did not return a structured report/);
+  }
+});
+
+test("MCP preflight exposes a stable decision and fails closed on malformed output", () => {
+  const pass = summarizePreflightResult({
+    content: [{ type: "text", text: "legacy output" }],
+    structuredContent: { status: "pass", checks: [], diff: { source: "diff", files: 0, additions: 0, deletions: 0 } },
+  });
+  assert.equal(pass.structuredContent?.decision, "pass");
+  assert.equal(pass.isError, undefined);
+
+  const incomplete = summarizePreflightResult({ content: [{ type: "text", text: "plain CLI failure" }], isError: true, _meta: { exitCode: 1 } });
+  assert.equal(incomplete.structuredContent?.status, "incomplete");
+  assert.equal(incomplete.structuredContent?.decision, "incomplete");
+  assert.deepEqual(incomplete.structuredContent?.checks, []);
+  assert.equal(incomplete._meta?.exitCode, 1);
+  assert.equal(incomplete.isError, true);
+});
 
 interface JsonRpcResponse {
   jsonrpc: string;
@@ -496,7 +527,7 @@ test("MCP advertises slop and result caps in tools/list", () => {
 
     const tools =
       (responses.find((response) => response.id === 2)?.result as {
-        tools?: Array<{ name: string; description?: string; inputSchema: { properties: Record<string, unknown> } }>;
+         tools?: Array<{ name: string; description?: string; inputSchema: { properties: Record<string, unknown> }; outputSchema?: Record<string, unknown> }>;
       })?.tools ?? [];
     const slop = tools.find((tool) => tool.name === "slop");
     assert.ok(slop, "slop tool missing");
@@ -506,8 +537,75 @@ test("MCP advertises slop and result caps in tools/list", () => {
     const review = tools.find((tool) => tool.name === "review");
     assert.ok(review?.inputSchema.properties.max_findings, "max_findings missing on review");
 
+    const check = tools.find((tool) => tool.name === "check");
+    assert.deepEqual(check?.outputSchema, {
+      type: "object",
+      additionalProperties: false,
+      required: ["status", "checks", "next"],
+      properties: {
+        status: { type: "string", enum: ["pass", "fail", "incomplete"] },
+        complete: { type: "boolean" },
+        checks: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["id", "status", "summary"],
+            properties: {
+              id: { type: "string" },
+              status: { type: "string", enum: ["pass", "fail", "skip"] },
+              summary: { type: "string" },
+            },
+          },
+        },
+        next: { type: "string" },
+        code: { type: "string", enum: ["CHECK_INCOMPLETE"] },
+      },
+    });
+
     const preflight = tools.find((tool) => tool.name === "preflight");
     assert.ok(preflight, "preflight tool missing");
+    assert.deepEqual(preflight.outputSchema, {
+      type: "object",
+       required: ["status", "decision", "checks", "diff"],
+       properties: {
+         status: { type: "string", enum: ["pass", "fail", "incomplete"] },
+         decision: { type: "string", enum: ["pass", "fail", "incomplete"] },
+        checks: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["id", "label", "status", "summary", "details"],
+            properties: {
+              id: { type: "string" },
+              label: { type: "string" },
+              status: { type: "string", enum: ["pass", "fail", "skip"] },
+              summary: { type: "string" },
+              details: { type: "array", items: { type: "string" } },
+            },
+          },
+        },
+        diff: {
+          type: "object",
+          required: ["source", "files", "additions", "deletions"],
+          properties: {
+            source: { type: "string" },
+            files: { type: "integer", minimum: 0 },
+            additions: { type: "integer", minimum: 0 },
+            deletions: { type: "integer", minimum: 0 },
+          },
+        },
+        injectionScope: {
+          type: "object",
+          required: ["mode"],
+          properties: {
+            mode: { type: "string", enum: ["diff", "whole-repo"] },
+            include: { type: "array", items: { type: "string" } },
+            exclude: { type: "array", items: { type: "string" } },
+          },
+        },
+      },
+    });
     assert.ok(preflight.inputSchema.properties.max_delta, "max_delta missing on preflight");
     assert.ok(preflight.inputSchema.properties.fail_on_issue, "fail_on_issue missing on preflight");
     assert.ok(preflight.inputSchema.properties.no_sast, "no_sast missing on preflight");
@@ -1122,13 +1220,14 @@ test("MCP preflight returns a failing verdict without a tool error", () => {
       | {
           isError?: boolean;
           content?: Array<{ text: string }>;
-          structuredContent?: { status?: string; checks?: Array<{ id: string; status: string }> };
+          structuredContent?: { status?: string; decision?: string; checks?: Array<{ id: string; status: string }> };
           _meta?: { exitCode?: number };
         }
       | undefined;
     assert.notEqual(result?.isError, true, stderr);
     assert.equal(result?._meta?.exitCode, 1);
     assert.equal(result?.structuredContent?.status, "fail");
+    assert.equal(result?.structuredContent?.decision, "fail");
     const secrets = result?.structuredContent?.checks?.find((check) => check.id === "secrets");
     assert.equal(secrets?.status, "fail");
     assert.match(result?.content?.[0]?.text ?? "", /"status": "fail"/);
@@ -1224,7 +1323,7 @@ test("MCP check returns a concise safe verdict for staged changes", () => {
     assert.equal(responses[0]?.result && (responses[0].result as { tools: Array<{ name: string }> }).tools.length, 6);
     const result = responses[1]?.result as {
       isError?: boolean;
-      structuredContent?: { status?: string; complete?: boolean; checks?: Array<{ id: string; status: string; summary: string }>; next?: string };
+      structuredContent?: { status?: string; complete?: boolean; checks?: Array<{ id: string; status: string; summary: string }>; next?: string; code?: string };
       _meta?: { exitCode?: number };
     };
     assert.notEqual(result.isError, true, stderr);
@@ -1234,9 +1333,10 @@ test("MCP check returns a concise safe verdict for staged changes", () => {
     assert.ok(result.structuredContent?.checks?.some((check) => check.id === "secrets" && check.status === "fail"));
     assert.ok(result.structuredContent?.next?.includes("oc-pilot check preflight"));
     assert.doesNotMatch(JSON.stringify(result), new RegExp(`${secretFixture}|app\\.ts|diff`));
-    const invalid = responses[2]?.result as { isError?: boolean; content?: Array<{ text: string }> };
+    const invalid = responses[2]?.result as { isError?: boolean; content?: Array<{ text: string }>; structuredContent?: { code?: string } };
     assert.equal(invalid.isError, true);
     assert.match(invalid.content?.[0]?.text ?? "", /Choose one check scope/);
+    assert.equal(invalid.structuredContent?.code, "INVALID_INPUT");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

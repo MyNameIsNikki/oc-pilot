@@ -62,6 +62,73 @@ const RESULT_PROPERTIES = {
   },
 } as const;
 
+const CHECK_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["status", "checks", "next"],
+  properties: {
+    status: { type: "string", enum: ["pass", "fail", "incomplete"] },
+    complete: { type: "boolean" },
+    checks: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "status", "summary"],
+        properties: {
+          id: { type: "string" },
+          status: { type: "string", enum: ["pass", "fail", "skip"] },
+          summary: { type: "string" },
+        },
+      },
+    },
+    next: { type: "string" },
+    code: { type: "string", enum: ["CHECK_INCOMPLETE"] },
+  },
+} as const;
+
+const PREFLIGHT_OUTPUT_SCHEMA = {
+  type: "object",
+  required: ["status", "decision", "checks", "diff"],
+  properties: {
+    status: { type: "string", enum: ["pass", "fail", "incomplete"] },
+    decision: { type: "string", enum: ["pass", "fail", "incomplete"] },
+    checks: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["id", "label", "status", "summary", "details"],
+        properties: {
+          id: { type: "string" },
+          label: { type: "string" },
+          status: { type: "string", enum: ["pass", "fail", "skip"] },
+          summary: { type: "string" },
+          details: { type: "array", items: { type: "string" } },
+        },
+      },
+    },
+    diff: {
+      type: "object",
+      required: ["source", "files", "additions", "deletions"],
+      properties: {
+        source: { type: "string" },
+        files: { type: "integer", minimum: 0 },
+        additions: { type: "integer", minimum: 0 },
+        deletions: { type: "integer", minimum: 0 },
+      },
+    },
+    injectionScope: {
+      type: "object",
+      required: ["mode"],
+      properties: {
+        mode: { type: "string", enum: ["diff", "whole-repo"] },
+        include: { type: "array", items: { type: "string" } },
+        exclude: { type: "array", items: { type: "string" } },
+      },
+    },
+  },
+} as const;
+
 const TOOLS = [
   {
     name: "review",
@@ -1107,6 +1174,7 @@ const TOOLS = [
         include_untracked: { type: "boolean", description: "Include untracked files when checking working changes" },
       },
     },
+    outputSchema: CHECK_OUTPUT_SCHEMA,
   },
   {
     name: "preflight",
@@ -1149,6 +1217,7 @@ const TOOLS = [
         ...RESULT_PROPERTIES,
       },
     },
+    outputSchema: PREFLIGHT_OUTPUT_SCHEMA,
   },
   {
     name: "honeypot",
@@ -2838,7 +2907,9 @@ type ToolErrorCode =
   | "CONFIRMATION_REQUIRED"
   | "UNKNOWN_TOOL"
   | "PROFILE_UNAVAILABLE"
-  | "CALL_BUDGET_EXHAUSTED";
+  | "CALL_BUDGET_EXHAUSTED"
+  | "METRICS_UNAVAILABLE"
+  | "CHECK_INCOMPLETE";
 
 class ToolInputError extends Error {
   constructor(message: string, readonly code: ToolErrorCode = "INVALID_INPUT") {
@@ -3283,6 +3354,34 @@ async function callReview(input: JsonObject, cwd: string): Promise<ToolResult> {
   } finally {
     temp.cleanup();
   }
+}
+
+export function summarizePreflightResult(result: ToolResult): ToolResult {
+  const report = result.structuredContent;
+  const status = report?.status === "pass" || report?.status === "fail" ? report.status : undefined;
+  if (status) {
+    const structuredContent = { ...report, decision: status };
+    return {
+      ...result,
+      content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
+      structuredContent,
+    };
+  }
+
+  const text = result.content[0]?.text ?? "preflight did not return a structured report";
+  const next = "Retry with `oc-pilot preflight --json` and inspect the local CLI error.";
+  return {
+    content: [{ type: "text", text: `${text}\n\n${next}` }],
+    structuredContent: {
+      status: "incomplete",
+      decision: "incomplete",
+      checks: [],
+      diff: { source: "unknown", files: 0, additions: 0, deletions: 0 },
+      next,
+    },
+    isError: true,
+    _meta: { ...result._meta, exitCode: result._meta?.exitCode || 2, policyFailed: false },
+  };
 }
 
 async function callTestFix(input: JsonObject, cwd: string): Promise<ToolResult> {
@@ -4066,33 +4165,23 @@ async function callPreflight(input: JsonObject, cwd: string): Promise<ToolResult
     if (booleanArg(input, "no_tests")) args.push("--no-tests");
     if (booleanArg(input, "no_slop")) args.push("--no-slop");
     args.push(...projectPaths(input, "paths"));
-    return toToolResult(await runCli(args, cwd));
+    return summarizePreflightResult(toToolResult(await runCli(args, cwd)));
   } finally {
     temp.cleanup();
   }
 }
 
-async function callCheck(input: JsonObject, cwd: string): Promise<ToolResult> {
-  const selectors = [
-    stringArg(input, "diff") !== undefined,
-    stringArg(input, "base") !== undefined,
-    booleanArg(input, "staged"),
-    booleanArg(input, "unstaged"),
-  ].filter(Boolean).length;
-  if (selectors > 1) {
-    throw new ToolInputError("Choose one check scope: diff, base, staged, or unstaged. include_untracked may accompany staged or unstaged.");
-  }
-
-  const result = await callPreflight(input, cwd);
+export function summarizeCheckResult(result: ToolResult): ToolResult {
   const report = result.structuredContent;
   const checks = Array.isArray(report?.checks) ? report.checks : undefined;
-  if (!checks || !checks.every((item) => item && typeof item === "object")) {
+  if (!checks || checks.length === 0 || !checks.every((item) => item && typeof item === "object")) {
     return {
       content: [{ type: "text", text: "Check incomplete: preflight did not return a structured report. Retry with `oc-pilot check preflight --json` and inspect the local CLI error." }],
       structuredContent: {
         status: "incomplete",
         checks: [],
         next: "oc-pilot check preflight --json",
+        code: "CHECK_INCOMPLETE",
       },
       isError: true,
       _meta: { exitCode: 2, policyFailed: false },
@@ -4122,6 +4211,20 @@ async function callCheck(input: JsonObject, cwd: string): Promise<ToolResult> {
     isError: status === "incomplete",
     _meta: { exitCode: status === "fail" ? 1 : status === "incomplete" ? 2 : 0, policyFailed: status === "fail" },
   };
+}
+
+async function callCheck(input: JsonObject, cwd: string): Promise<ToolResult> {
+  const selectors = [
+    stringArg(input, "diff") !== undefined,
+    stringArg(input, "base") !== undefined,
+    booleanArg(input, "staged"),
+    booleanArg(input, "unstaged"),
+  ].filter(Boolean).length;
+  if (selectors > 1) {
+    throw new ToolInputError("Choose one check scope: diff, base, staged, or unstaged. include_untracked may accompany staged or unstaged.");
+  }
+
+  return summarizeCheckResult(await callPreflight(input, cwd));
 }
 
 async function callHoneypot(input: JsonObject, cwd: string): Promise<ToolResult> {
