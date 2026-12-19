@@ -1,8 +1,8 @@
 # oc-pilot
 
-## Локальный слой свидетельств для изменений ИИ-агента
+## Агент сказал «исправлено». Докажите изменение до отправки.
 
-В diff, созданном ИИ-агентом, могут затеряться удалённая проверка, секрет или рискованный маршрут. `oc-pilot` — локальный CLI и MCP-сервер для проверки выбранного diff перед коммитом или pull request и сохранения свидетельств о выполненных проверках. Стандартный preflight детерминированный: после установки он работает без отправки кода модели или облачному сервису ревью.
+В diff, созданном ИИ-агентом, могут затеряться удалённая проверка, секрет или рискованный маршрут. `oc-pilot` — локальный слой свидетельств для изменений агента: изучите diff, запустите детерминированные проверки и сохраните сведения о том, что было проверено до коммита или pull request. Стандартный preflight работает без отправки кода модели или облачному сервису ревью.
 
 [![npm](https://img.shields.io/npm/v/oc-pilot?label=npm)](https://www.npmjs.com/package/oc-pilot)
 [![CI](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml)
@@ -12,7 +12,15 @@
 
 [Карточка MCP в Glama](https://glama.ai/mcp/servers/MyNameIsNikki/oc-pilot) — инструменты сервера и информация о карточке.
 
-**Демо:** `npx -y oc-pilot@latest demo` · **Проверить staged diff:** `npx -y oc-pilot@latest check preflight --staged`
+**Демо:** `npx -y oc-pilot@latest demo` · **Проверить staged diff:** `npx -y oc-pilot@latest check preflight --staged` · **Доказать фикс:** `npx -y oc-pilot@latest flight prove --claim "регрессия исправлена" -- node --test test/regression.test.mjs`
+
+### Изучить → Проверить → Доказать
+
+1. **Изучить** выбранный diff: секреты, ослабленные тесты, сигналы SAST/authz и риск зависимостей.
+2. **Проверить** изменение локальным preflight и получить явное решение `pass`, `fail` или `incomplete`.
+3. **Доказать** одну регрессию, повторив ту же команду на базе, сохранённых checkpoint и текущем дереве.
+
+Результат — ограниченное свидетельство, а не сертификат безопасности production. См. [воспроизводимое демо](docs/demo.ru.md) и [протокол оценки](docs/evaluation.md), прежде чем трактовать успешную проверку.
 
 ### Демонстрация
 

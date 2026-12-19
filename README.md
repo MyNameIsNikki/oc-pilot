@@ -1,8 +1,8 @@
 # oc-pilot
 
-## A local evidence gate for AI-generated code changes
+## Agent says “fixed.” Prove the change before it ships.
 
-AI-generated diffs can hide a removed assertion, leaked secret or risky route. `oc-pilot` is a local CLI and MCP server for checking a selected diff before commit or pull request, then recording what was checked. Its standard preflight is deterministic and works without sending code to a model or hosted review service.
+AI-generated diffs can hide a removed assertion, leaked secret or risky route. `oc-pilot` is the local evidence gate for agent-generated changes: inspect the diff, run deterministic checks, and record what was verified before a commit or pull request. Its standard preflight works without sending code to a model or hosted review service.
 
 [![npm](https://img.shields.io/npm/v/oc-pilot?label=npm)](https://www.npmjs.com/package/oc-pilot)
 [![CI](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml)
@@ -12,7 +12,15 @@ AI-generated diffs can hide a removed assertion, leaked secret or risky route. `
 
 [Glama MCP listing](https://glama.ai/mcp/servers/MyNameIsNikki/oc-pilot) — browse the server's tools and listing details.
 
-**Try the demo:** `npx -y oc-pilot@latest demo` · **Review staged changes:** `npx -y oc-pilot@latest check preflight --staged`
+**Try the demo:** `npx -y oc-pilot@latest demo` · **Review staged changes:** `npx -y oc-pilot@latest check preflight --staged` · **Prove a fix:** `npx -y oc-pilot@latest flight prove --claim "the regression is fixed" -- node --test test/regression.test.mjs`
+
+### Inspect → Check → Prove
+
+1. **Inspect** the selected diff for secrets, weakened tests, SAST/authz signals and dependency risk.
+2. **Check** the change with the offline preflight and read its explicit `pass`, `fail` or `incomplete` decision.
+3. **Prove** one regression claim by rerunning the same command on the base, recorded checkpoints and current tree.
+
+The result is scoped evidence, not a production-safety certificate. See the [reproducible demo](docs/demo.md) and [evaluation protocol](docs/evaluation.md) before interpreting a passing gate.
 
 ### Watch the workflow
 

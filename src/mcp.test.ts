@@ -11,8 +11,13 @@ const MCP = resolve("dist/mcp.js");
 const CLI = resolve("dist/cli.js");
 const AWS_KEY = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
 
-test("MCP check marks a malformed preflight report as incomplete", () => {
-  for (const structuredContent of [{ message: "missing checks" }, { checks: [] }]) {
+test("MCP check marks malformed preflight reports as incomplete", () => {
+  for (const structuredContent of [
+    { message: "missing checks" },
+    { checks: [] },
+    { checks: [{ id: "invented-check", status: "pass" }] },
+    { checks: [{ id: "secrets", status: "unknown" }] },
+  ]) {
     const result = summarizeCheckResult({
       content: [{ type: "text", text: "legacy output" }],
       structuredContent,

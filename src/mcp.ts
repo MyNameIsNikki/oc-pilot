@@ -16,6 +16,7 @@ import { loadRules } from "./core/rules.js";
 import { loadSecretIgnore, scanDiff, scanText } from "./core/secrets.js";
 import { patchTargets } from "./core/patch.js";
 import { VERSION } from "./version.js";
+import type { PreflightCheckId, PreflightStatus } from "./core/preflight.js";
 
 const SERVER_NAME = "oc-pilot";
 const PROTOCOL_VERSION = "2025-06-18";
@@ -134,7 +135,7 @@ const TOOLS = [
   {
     name: "review",
     description:
-      "Review the current git diff, or a supplied unified diff, for bugs, security issues, test regressions and language-specific mistakes. Read-only: returns a Markdown summary and structured findings without changing files.",
+      "Inspect the current git diff, or a supplied unified diff, for bugs, security issues, test regressions and language-specific mistakes. Read-only: return a Markdown summary and structured findings without changing files.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -315,7 +316,7 @@ const TOOLS = [
   {
     name: "scan",
     description:
-      "Scan the current git diff, or a supplied unified diff, for accidentally exposed secrets. Offline and read-only: returns masked previews and severity findings without changing files.",
+      "Scan the current git diff, or a supplied unified diff, for accidentally exposed secrets. Offline and read-only: return masked previews and severity findings without changing files.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -553,7 +554,7 @@ const TOOLS = [
   {
     name: "test_guard",
     description:
-      "Detect weakened tests in the current diff, including skipped or focused tests, removed assertions, commented checks, raised timeouts, weaker matchers, @ts-ignore, empty catches and deleted tests. Offline and read-only; findings fail the policy only when fail_on_weakening is true.",
+      "Detect weakened tests in the current diff: skipped or focused tests, removed assertions, commented checks, raised timeouts, weaker matchers, @ts-ignore, empty catches and deleted tests. Offline and read-only; findings fail the policy only when fail_on_weakening is true.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -844,7 +845,7 @@ const TOOLS = [
   {
     name: "boundaries",
     description:
-      "Check imports added by the current diff against .oc-pilot/architecture.json layer rules. Reports the file, line, imported module and rule reason when a deny rule is crossed. Offline and read-only; fail_on_violation marks violations as a failed policy.",
+      "Check imports added by the current diff against .oc-pilot/architecture.json layer rules. Report the file, line, imported module and rule reason when a deny rule is crossed. Offline and read-only; fail_on_violation marks violations as a failed policy.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1162,7 +1163,7 @@ const TOOLS = [
   {
     name: "check",
     description:
-      "Run the complete offline, read-only quality gate for the current change. Use this first to decide whether a change is safe to commit. Returns pass, fail or incomplete, compact check summaries and one safe next command; never returns finding details, source excerpts or secret values. A fail is a policy verdict, not a tool error.",
+      "Run the complete offline, read-only quality gate for the current change before commit. Start here: return an explicit pass, fail or incomplete decision, compact summaries and one safe next command; never return finding details, source excerpts or secret values. A fail is a policy verdict, not a tool error.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1180,7 +1181,7 @@ const TOOLS = [
   {
     name: "preflight",
     description:
-      "One offline verdict before a commit: secrets, SAST, route authorization, dependency health scoped to the change, test weakening and the Slop Index delta. Uses git and local files only and never calls a model, so it is free and safe in read-only mode. A failed check returns status fail with exit code 1, not a tool error.",
+      "Run the detailed offline gate before commit: secrets, SAST, route authorization, dependency health scoped to the change, test weakening and Slop Index delta. Use git and local files only; no model call is required, so it is safe in read-only mode. A failed check returns status and decision fail with exit code 1, not a tool error.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1843,7 +1844,7 @@ const TOOLS = [
   {
     name: "flight_prove",
     description:
-      "Prove a claim by running the supplied command at the flight base commit, every checkpoint and the current tree. Writes temporary worktrees and runs commands, so it requires --allow-write; returns the evidence for each step.",
+      "Prove one claim by running the supplied command at the Flight Recorder base commit, every checkpoint and the current tree. Requires --allow-write because it creates temporary worktrees and runs commands; return evidence for each step and a scoped verdict.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -4203,7 +4204,15 @@ async function callPreflight(input: JsonObject, cwd: string): Promise<ToolResult
 export function summarizeCheckResult(result: ToolResult): ToolResult {
   const report = result.structuredContent;
   const checks = Array.isArray(report?.checks) ? report.checks : undefined;
-  if (!checks || checks.length === 0 || !checks.every((item) => item && typeof item === "object")) {
+  const checkIds = new Set<PreflightCheckId>(["secrets", "sast", "authz", "deps", "tests", "slop", "honeypot", "injection"]);
+  const checkStatuses = new Set<PreflightStatus>(["pass", "fail", "skip"]);
+  const validChecks = checks?.every((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+    const check = item as JsonObject;
+    return typeof check.id === "string" && checkIds.has(check.id as PreflightCheckId)
+      && typeof check.status === "string" && checkStatuses.has(check.status as PreflightStatus);
+  });
+  if (!checks || checks.length === 0 || !validChecks) {
     return {
       content: [{ type: "text", text: "Check incomplete: preflight did not return a structured report. Retry with `oc-pilot check preflight --json` and inspect the local CLI error." }],
       structuredContent: {
@@ -4221,8 +4230,8 @@ export function summarizeCheckResult(result: ToolResult): ToolResult {
   const summaries = checks.map((item) => {
     const check = item as JsonObject;
     return {
-      id: typeof check.id === "string" ? check.id : "unknown",
-      status: check.status === "pass" || check.status === "fail" || check.status === "skip" ? check.status : "skip",
+      id: check.id as PreflightCheckId,
+      status: check.status as PreflightStatus,
       summary: check.status === "pass" ? "Passed" : check.status === "fail" ? "Blocking findings detected" : "Skipped or unavailable",
     };
   });
