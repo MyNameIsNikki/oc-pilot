@@ -1,14 +1,15 @@
 # Changelog
 
-## 0.192.0
+## 0.193.0
 
+- Validate MCP preflight diff statistics and ensure top-level status agrees with check results before deriving the decision; inconsistent reports fail closed as incomplete.
 - Normalize MCP `preflight` results around a stable `decision` (`pass`, `fail` or `incomplete`), including a fail-closed structured response when the CLI report is unavailable.
 - Advertise the canonical MCP `check` response through `tools/list.outputSchema`, covering pass, fail and incomplete verdicts without changing existing responses.
 - Advertise the MCP `preflight` response through `tools/list.outputSchema`, including gate statuses, diff statistics and injection scope.
 - Reject empty MCP preflight check arrays as incomplete rather than treating an empty report as a passing gate.
 - Make the MCP `check` contract classify malformed or missing preflight reports as `CHECK_INCOMPLETE`, with a direct regression test and the same readable recovery guidance.
 - Make the oversized-diff slicing test bypass the response cache so it consistently verifies both local API requests.
-- Full test suite: 1086 passed, 0 failed, 5 platform-specific skips; version 0.192.0.
+- Full test suite: 1086 passed, 0 failed, 5 platform-specific skips; version 0.193.0.
 
 ## 0.191.0
 

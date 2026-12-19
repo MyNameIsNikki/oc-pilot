@@ -40,7 +40,8 @@ function makeRepo(): { dir: string; bug: string; fix: string } {
 }
 
 function removeRepo(dir: string): void {
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  // Git and the test runner can briefly retain Windows handles after a vaccine run.
+  rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 
 function hypothesis(assertion: string): VaccineHypothesis {

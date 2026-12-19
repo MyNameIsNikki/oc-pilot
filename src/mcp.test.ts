@@ -29,10 +29,56 @@ test("MCP check marks a malformed preflight report as incomplete", () => {
 test("MCP preflight exposes a stable decision and fails closed on malformed output", () => {
   const pass = summarizePreflightResult({
     content: [{ type: "text", text: "legacy output" }],
-    structuredContent: { status: "pass", checks: [], diff: { source: "diff", files: 0, additions: 0, deletions: 0 } },
+    structuredContent: {
+      status: "pass",
+      checks: [{ id: "secrets", label: "Secrets", status: "pass", summary: "ok", details: [] }],
+      diff: { source: "diff", files: 0, additions: 0, deletions: 0 },
+    },
   });
   assert.equal(pass.structuredContent?.decision, "pass");
   assert.equal(pass.isError, undefined);
+
+  const inconsistent = summarizePreflightResult({
+    content: [{ type: "text", text: "policy failure" }],
+    structuredContent: {
+      status: "pass",
+      checks: [{ id: "secrets", label: "Secrets", status: "fail", summary: "found", details: ["secret"] }],
+      diff: { source: "diff", files: 1, additions: 1, deletions: 0 },
+    },
+  });
+  assert.equal(inconsistent.structuredContent?.status, "incomplete");
+  assert.equal(inconsistent.structuredContent?.decision, "incomplete");
+  assert.equal(inconsistent._meta?.policyFailed, false);
+
+  const missingDiff = summarizePreflightResult({
+    content: [{ type: "text", text: "report missing diff" }],
+    structuredContent: { status: "pass", checks: [{ id: "secrets", label: "Secrets", status: "pass", summary: "ok", details: [] }] },
+  });
+  assert.equal(missingDiff.structuredContent?.decision, "incomplete");
+  assert.equal(missingDiff.isError, true);
+
+  const inconsistentPass = summarizePreflightResult({
+    content: [{ type: "text", text: "status conflicts with checks" }],
+    structuredContent: {
+      status: "pass",
+      checks: [{ id: "secrets", label: "Secrets", status: "fail", summary: "found", details: [] }],
+      diff: { source: "diff", files: 1, additions: 1, deletions: 0 },
+    },
+  });
+  assert.equal(inconsistentPass.structuredContent?.decision, "incomplete");
+  assert.equal(inconsistentPass.isError, true);
+
+  const contradictory = summarizePreflightResult({
+    content: [{ type: "text", text: "failed command" }],
+    structuredContent: {
+      status: "pass",
+      checks: [{ id: "secrets", label: "Secrets", status: "pass", summary: "ok", details: [] }],
+      diff: { source: "diff", files: 0, additions: 0, deletions: 0 },
+    },
+    isError: true,
+  });
+  assert.equal(contradictory.structuredContent?.decision, "incomplete");
+  assert.equal(contradictory.isError, true);
 
   const incomplete = summarizePreflightResult({ content: [{ type: "text", text: "plain CLI failure" }], isError: true, _meta: { exitCode: 1 } });
   assert.equal(incomplete.structuredContent?.status, "incomplete");

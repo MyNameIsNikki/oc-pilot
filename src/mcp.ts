@@ -3359,12 +3359,40 @@ async function callReview(input: JsonObject, cwd: string): Promise<ToolResult> {
 export function summarizePreflightResult(result: ToolResult): ToolResult {
   const report = result.structuredContent;
   const status = report?.status === "pass" || report?.status === "fail" ? report.status : undefined;
-  if (status) {
-    const structuredContent = { ...report, decision: status };
+  const checks = Array.isArray(report?.checks) ? report.checks : undefined;
+  const validChecks = checks !== undefined && checks.length > 0 && checks.every((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+    const check = item as JsonObject;
+    return typeof check.id === "string"
+      && typeof check.label === "string"
+      && (check.status === "pass" || check.status === "fail" || check.status === "skip")
+      && typeof check.summary === "string"
+      && Array.isArray(check.details)
+      && check.details.every((detail) => typeof detail === "string");
+  });
+  const diff = report?.diff && typeof report.diff === "object" && !Array.isArray(report.diff)
+    ? report.diff as JsonObject
+    : undefined;
+  const validDiff = !!diff
+    && typeof diff.source === "string"
+    && Number.isInteger(diff.files) && (diff.files as number) >= 0
+    && Number.isInteger(diff.additions) && (diff.additions as number) >= 0
+    && Number.isInteger(diff.deletions) && (diff.deletions as number) >= 0;
+  const hasFailedCheck = checks?.some((item) => (item as JsonObject).status === "fail") ?? false;
+  const statusAgreesWithChecks = status === "fail" ? hasFailedCheck : status === "pass" && !hasFailedCheck;
+  if (status && validChecks && validDiff && statusAgreesWithChecks && (status === "fail" || !result.isError)) {
+    const decision = hasFailedCheck
+      ? "fail"
+      : checks.some((item) => (item as JsonObject).status === "skip")
+        ? "incomplete"
+        : "pass";
+    const structuredContent = { ...report, status: decision, decision };
     return {
       ...result,
       content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
       structuredContent,
+      isError: result.isError,
+      _meta: { ...result._meta, exitCode: result._meta?.exitCode ?? (decision === "fail" ? 1 : 0), policyFailed: decision === "fail" },
     };
   }
 

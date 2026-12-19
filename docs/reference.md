@@ -966,7 +966,7 @@ Environment variables: `OC_PILOT_ENGINE`, `OC_PILOT_BASE_URL`, `OC_PILOT_API_KEY
 
 MCP input and policy errors preserve their readable `content` text and `isError: true`, and add `structuredContent.code`: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED`, `CONFIRMATION_REQUIRED`, `UNKNOWN_TOOL`, `PROFILE_UNAVAILABLE`, `CALL_BUDGET_EXHAUSTED`, `METRICS_UNAVAILABLE` or `CHECK_INCOMPLETE`. Clients can distinguish malformed arguments, policy denials, unavailable tools, incomplete checks and exhausted budgets without parsing error text. A `metrics` call with unexpected arguments returns `INVALID_INPUT`. The canonical `check` tool also advertises an `outputSchema` in `tools/list` for its `pass`, `fail` and `incomplete` structured verdicts. The lower-level `preflight` tool advertises its schema too, covering gate statuses, diff statistics and injection scope.
 
-Registry entry: [`io.github.MyNameIsNikki/oc-pilot`](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.MyNameIsNikki%2Foc-pilot). Install with `npx -y oc-pilot@0.192.0 mcp --read-only`; metadata and npm ownership marker are maintained in `server.json` and `package.json` (`mcpName`).
+Registry entry: [`io.github.MyNameIsNikki/oc-pilot`](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.MyNameIsNikki%2Foc-pilot). Install with `npx -y oc-pilot@0.193.0 mcp --read-only`; metadata and npm ownership marker are maintained in `server.json` and `package.json` (`mcpName`).
 
 `oc-pilot-mcp` exposes the same recipes as MCP tools over stdio. This is the recommended way to embed oc-pilot in an agent: the agent calls a tool, and no prompt needs to be copied.
 
