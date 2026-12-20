@@ -22,14 +22,14 @@ npx -y oc-pilot@latest demo
 Start from a clean commit where the regression test fails. Then record the baseline, apply the fix, and record a checkpoint:
 
 ```sh
-npx -y oc-pilot@0.195.0 flight start --name "reproducible fix demo"
-npx -y oc-pilot@0.195.0 flight checkpoint --label before-fix
+npx -y oc-pilot@0.196.0 flight start --name "reproducible fix demo"
+npx -y oc-pilot@0.196.0 flight checkpoint --label before-fix
 # Apply the fix, then capture the changed tree.
-npx -y oc-pilot@0.195.0 flight checkpoint --label after-fix
-npx -y oc-pilot@0.195.0 flight prove \
+npx -y oc-pilot@0.196.0 flight checkpoint --label after-fix
+npx -y oc-pilot@0.196.0 flight prove \
   --claim "the regression is fixed" -- \
   node --test test/regression.test.mjs
-npx -y oc-pilot@0.195.0 flight end
+npx -y oc-pilot@0.196.0 flight end
 ```
 
 `flight prove` runs the selected command at the base, every checkpoint and the current tree. `proven` means the command failed at the base and passed at the current tree without a later failing checkpoint. `rejected`, `regressed` and `unproven` are meaningful outcomes, not tool crashes.
@@ -37,7 +37,7 @@ npx -y oc-pilot@0.195.0 flight end
 ## Check a staged diff
 
 ```sh
-npx -y oc-pilot@0.195.0 check preflight --staged
+npx -y oc-pilot@0.196.0 check preflight --staged
 ```
 
 The MCP `check` and `preflight` tools expose the same decision vocabulary: `pass`, `fail` or `incomplete`. A `fail` is a policy verdict; `incomplete` means the evidence was not sufficient to make a safe pass/fail decision.

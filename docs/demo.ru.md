@@ -22,14 +22,14 @@ npx -y oc-pilot@latest demo
 Начните с чистого коммита, где regression test падает. Запишите baseline, внесите фикс и сохраните checkpoint:
 
 ```sh
-npx -y oc-pilot@0.195.0 flight start --name "reproducible fix demo"
-npx -y oc-pilot@0.195.0 flight checkpoint --label before-fix
+npx -y oc-pilot@0.196.0 flight start --name "reproducible fix demo"
+npx -y oc-pilot@0.196.0 flight checkpoint --label before-fix
 # Внесите фикс и сохраните изменённое дерево.
-npx -y oc-pilot@0.195.0 flight checkpoint --label after-fix
-npx -y oc-pilot@0.195.0 flight prove \
+npx -y oc-pilot@0.196.0 flight checkpoint --label after-fix
+npx -y oc-pilot@0.196.0 flight prove \
   --claim "регрессия исправлена" -- \
   node --test test/regression.test.mjs
-npx -y oc-pilot@0.195.0 flight end
+npx -y oc-pilot@0.196.0 flight end
 ```
 
 `flight prove` запускает выбранную команду на базе, каждом checkpoint и текущем дереве. `proven` означает, что команда падает на базе и проходит в текущем дереве без последующего failing checkpoint. `rejected`, `regressed` и `unproven` — осмысленные результаты, а не сбои инструмента.
@@ -37,7 +37,7 @@ npx -y oc-pilot@0.195.0 flight end
 ## Проверить staged diff
 
 ```sh
-npx -y oc-pilot@0.195.0 check preflight --staged
+npx -y oc-pilot@0.196.0 check preflight --staged
 ```
 
 Инструменты MCP `check` и `preflight` используют один словарь решений: `pass`, `fail` или `incomplete`. `fail` — вердикт политики; `incomplete` означает, что свидетельств недостаточно для безопасного решения pass/fail.

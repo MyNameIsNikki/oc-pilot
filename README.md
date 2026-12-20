@@ -2,7 +2,7 @@
 
 ## Agent says “fixed.” Prove the change before it ships.
 
-AI-generated diffs can hide a removed assertion, leaked secret or risky route. `oc-pilot` is the local evidence gate for agent-generated changes: inspect the diff, run deterministic checks, and record what was verified before a commit or pull request. Its standard preflight works without sending code to a model or hosted review service.
+AI-generated diffs can hide a removed assertion, leaked secret or risky route. `oc-pilot` is the local evidence gate for agent-generated changes: inspect the diff, run deterministic checks, and record what was verified before a commit or pull request. Its standard preflight works without sending code to a model or hosted review service. It works alongside Claude Code, Codex, Cursor, OpenCode and Gemini CLI.
 
 [![npm](https://img.shields.io/npm/v/oc-pilot?label=npm)](https://www.npmjs.com/package/oc-pilot)
 [![CI](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml)
@@ -12,7 +12,7 @@ AI-generated diffs can hide a removed assertion, leaked secret or risky route. `
 
 [Glama MCP listing](https://glama.ai/mcp/servers/MyNameIsNikki/oc-pilot) — browse the server's tools and listing details.
 
-**Try the demo:** `npx -y oc-pilot@latest demo` · **Review staged changes:** `npx -y oc-pilot@latest check preflight --staged` · **Prove a fix:** `npx -y oc-pilot@latest flight prove --claim "the regression is fixed" -- node --test test/regression.test.mjs`
+**Start here — prove a fix:** `npx -y oc-pilot@latest flight prove --claim "the regression is fixed" -- node --test test/regression.test.mjs` · **Then check staged changes:** `npx -y oc-pilot@latest check preflight --staged` · **Try the demo:** `npx -y oc-pilot@latest demo`
 
 ### Inspect → Check → Prove
 
@@ -68,7 +68,7 @@ These categories overlap, and individual products differ. This is a product-scop
 
 ## GitHub topics
 
-Suggested repository topics: `ai`, `code-review`, `mcp`, `developer-tools`, `code-quality`, `security`, `cli`.
+Repository topics: `ai-agents`, `ai-agents-cli`, `ai-agents-mcp`, `cli`, `code-quality`, `code-review`, `coding-agents`, `developer-tools`, `git`, `mcp`, `mcp-server`, `secret-scanning`, `static-analysis`, `typescript`.
 
 ## Verify a fix claim
 
@@ -342,4 +342,4 @@ The repository is licensed under MIT, and `package.json` declares SPDX identifie
 
 ## Follow the development
 
-Development notes and other related projects are shared at [t.me/kurilka_dev](https://t.me/kurilka_dev). Follow along for build updates and experiments; product claims and release status should still be verified against this repository and its release history.
+Development notes and other related projects are shared at [t.me/blackrabbit1326](https://t.me/blackrabbit1326). Follow along for build updates and experiments; product claims and release status should still be verified against this repository and its release history.

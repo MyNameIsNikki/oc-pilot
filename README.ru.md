@@ -2,7 +2,7 @@
 
 ## Агент сказал «исправлено». Докажите изменение до отправки.
 
-В diff, созданном ИИ-агентом, могут затеряться удалённая проверка, секрет или рискованный маршрут. `oc-pilot` — локальный слой свидетельств для изменений агента: изучите diff, запустите детерминированные проверки и сохраните сведения о том, что было проверено до коммита или pull request. Стандартный preflight работает без отправки кода модели или облачному сервису ревью.
+В diff, созданном ИИ-агентом, могут затеряться удалённая проверка, секрет или рискованный маршрут. `oc-pilot` — локальный слой свидетельств для изменений агента: изучите diff, запустите детерминированные проверки и сохраните сведения о том, что было проверено до коммита или pull request. Стандартный preflight работает без отправки кода модели или облачному сервису ревью. Инструмент работает вместе с Claude Code, Codex, Cursor, OpenCode и Gemini CLI.
 
 [![npm](https://img.shields.io/npm/v/oc-pilot?label=npm)](https://www.npmjs.com/package/oc-pilot)
 [![CI](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MyNameIsNikki/oc-pilot/actions/workflows/ci.yml)
@@ -12,7 +12,7 @@
 
 [Карточка MCP в Glama](https://glama.ai/mcp/servers/MyNameIsNikki/oc-pilot) — инструменты сервера и информация о карточке.
 
-**Демо:** `npx -y oc-pilot@latest demo` · **Проверить staged diff:** `npx -y oc-pilot@latest check preflight --staged` · **Доказать фикс:** `npx -y oc-pilot@latest flight prove --claim "регрессия исправлена" -- node --test test/regression.test.mjs`
+**Начните с доказательства фикса:** `npx -y oc-pilot@latest flight prove --claim "регрессия исправлена" -- node --test test/regression.test.mjs` · **Затем проверьте staged diff:** `npx -y oc-pilot@latest check preflight --staged` · **Демо:** `npx -y oc-pilot@latest demo`
 
 ### Изучить → Проверить → Доказать
 
@@ -66,7 +66,7 @@ npx -y oc-pilot@latest check preflight --staged
 
 ## Рекомендуемые GitHub topics
 
-`ai`, `code-review`, `mcp`, `developer-tools`, `code-quality`, `security`, `cli`.
+`ai-agents`, `ai-agents-cli`, `ai-agents-mcp`, `cli`, `code-quality`, `code-review`, `coding-agents`, `developer-tools`, `git`, `mcp`, `mcp-server`, `secret-scanning`, `static-analysis`, `typescript`.
 
 ## Проверка утверждения об исправлении
 
@@ -293,4 +293,4 @@ npx -y oc-pilot@latest flight export
 
 ## Разработка проекта
 
-Заметки о разработке oc-pilot и похожих проектах публикуются в [Telegram-канале t.me/kurilka_dev](https://t.me/kurilka_dev). Состояние релизов и технические утверждения сверяйте с репозиторием и историей выпусков.
+Заметки о разработке oc-pilot и похожих проектах публикуются в [Telegram-канале t.me/blackrabbit1326](https://t.me/blackrabbit1326). Состояние релизов и технические утверждения сверяйте с репозиторием и историей выпусков.

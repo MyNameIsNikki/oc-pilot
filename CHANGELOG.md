@@ -1,12 +1,12 @@
 # Changelog
 
-## 0.195.0
+## 0.196.0
 
 - Add the same stable `decision` field (`pass`, `fail`, `incomplete`) to MCP `check` results and advertise it in the tool output schema.
 - Keep the vaccine store cleanup test independent of temporary Git repository handles on Windows.
 - Clarify the brand around Inspect → Check → Prove, add reproducible demo and evaluation protocol docs, and sharpen compact MCP tool descriptions without adding performance claims.
 - Treat unknown check IDs or statuses in an MCP preflight payload as malformed and return `CHECK_INCOMPLETE` instead of silently mapping them to an unavailable check.
-- Full test suite: 1087 passed, 0 failed, 5 platform-specific skips; version 0.195.0.
+- Full test suite: 1087 passed, 0 failed, 5 platform-specific skips; version 0.196.0.
 
 ## 0.193.0
 
