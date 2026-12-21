@@ -101,6 +101,7 @@ const FULL_HELP = `oc-pilot ${VERSION} — AI-ревью, разбор тест�
   apoptosis   Найти сенесцентные функции по @lifespan и удалить их после тестов
   injection   Поиск prompt-injection и скрытых инструкций в тексте для агента
   receipt     Квитанция о тестах и preflight, привязанная к коммиту
+  prove       Одна команда — одно доказательство: preflight, тесты, квитанция и артефакт proof.json
   ready       Оценить готовность репозитория к работе с ИИ-агентом
   commit      Сгенерировать commit-сообщение по staged (--apply — закоммитить)
 
@@ -197,6 +198,8 @@ ${COMMON_HELP}
   oc-pilot apoptosis scan --fail-on-senescent
   oc-pilot injection --fail-on medium
   oc-pilot receipt --staged
+  oc-pilot prove --staged
+  oc-pilot prove --base main --command "npm test" --sign --key receipt.key
   oc-pilot docgen "src/**/*.ts" --symbol buildPrompt
   git diff | oc-pilot scan --stdin
   oc-pilot commit --apply
@@ -257,7 +260,7 @@ async function main(argv: string[]): Promise<number> {
       });
     }
     throw new PilotError(`Неизвестная команда: ${command}`, {
-      hint: "Доступные команды: review, test-fix, test-gen, test-guard, flaky, mutate, fuzz, bankruptcy, query, sandbox, hivemind, sast, authz, fix, docgen, custom, scan, deps, ecosystem-verify, env-sync, mock-leak, coverage, pack, zoom-symbol, contract-drift, anti-regression, boundaries, test-plan, compliance, brag, battle, cleanup, arch-diff, roast, cinema, bounty, autopsy, echo, invariants, preflight, honeypot, alien-dna, hyper-chamber, butterfly, blindfold, skeptic, antibody, polygraph, passport, oracle, vaccine, mitosis, intent, scalpel, mayday, clairvoyant, hemorrhage, cuckoo, chronos, flight, beacon, quarantine, mirage, warden, tribunal, apoptosis, injection, receipt, ready, commit, install-hook, restore, cache, stats, day, impact, explain, reviewers, replay, slop, setup, init.",
+      hint: "Доступные команды: review, reviewers, test-fix, test-gen, test-guard, flaky, mutate, fuzz, bankruptcy, query, sandbox, hivemind, sast, authz, fix, docgen, custom, scan, deps, ecosystem-verify, env-sync, mock-leak, coverage, pack, zoom-symbol, contract-drift, anti-regression, boundaries, test-plan, compliance, brag, battle, cleanup, arch-diff, roast, cinema, bounty, autopsy, echo, invariants, preflight, honeypot, alien-dna, hyper-chamber, butterfly, blindfold, skeptic, antibody, polygraph, passport, oracle, vaccine, mitosis, intent, scalpel, mayday, clairvoyant, hemorrhage, cuckoo, chronos, flight, beacon, quarantine, mirage, warden, tribunal, apoptosis, injection, receipt, prove, ready, commit, install-hook, restore, cache, stats, day, impact, explain, replay, slop, setup, doctor, guard, mcp, demo, metrics, init.",
       exitCode: 2,
     });
   }

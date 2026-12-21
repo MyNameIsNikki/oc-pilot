@@ -241,6 +241,15 @@ Ask the agent to run `check` on staged changes and summarize the result. More cl
 
 When a change needs more than a terminal line, preserve the evidence.
 
+### Proof artifact
+
+`oc-pilot prove` wraps preflight, the test run and a receipt into one command and writes `.git/oc-pilot/proof.json` with a single `pass`/`fail` decision. Add `--sign --key receipt.key` to sign the receipt or `--start-flight` to record a Flight Recorder checkpoint. The GitHub Action can post the same result as a PR comment (`pr-comment: "true"`) or emit SARIF (`sarif: "true"` with `command: preflight`).
+
+```sh
+npx -y oc-pilot@latest prove --staged
+npx -y oc-pilot@latest prove --base main --command "npm test" --json
+```
+
 ### Receipts
 
 Receipts can record the commit, diff, tests, preflight results, worktree state, and evidence completeness. Optional Ed25519 signing adds an authenticity check; it does not turn the recorded checks into a guarantee about external systems.

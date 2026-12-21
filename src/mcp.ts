@@ -3393,8 +3393,12 @@ export function summarizePreflightResult(result: ToolResult): ToolResult {
       ...result,
       content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
       structuredContent,
-      isError: result.isError,
-      _meta: { ...result._meta, exitCode: result._meta?.exitCode ?? (decision === "fail" ? 1 : 0), policyFailed: decision === "fail" },
+      isError: decision === "incomplete" ? true : result.isError,
+      _meta: {
+        ...result._meta,
+        exitCode: decision === "incomplete" ? 2 : result._meta?.exitCode ?? (decision === "fail" ? 1 : 0),
+        policyFailed: decision === "fail",
+      },
     };
   }
 

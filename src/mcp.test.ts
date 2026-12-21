@@ -76,6 +76,20 @@ test("MCP preflight exposes a stable decision and fails closed on malformed outp
   assert.equal(pass.structuredContent?.status, "pass");
   assert.equal(pass.isError, undefined);
 
+  const skipped = summarizePreflightResult({
+    content: [{ type: "text", text: "optional check skipped" }],
+    structuredContent: {
+      status: "pass",
+      checks: [{ id: "tests", label: "Tests", status: "skip", summary: "not configured", details: [] }],
+      diff: { source: "diff", files: 0, additions: 0, deletions: 0 },
+    },
+    _meta: { exitCode: 0, policyFailed: false },
+  });
+  assert.equal(skipped.structuredContent?.decision, "incomplete");
+  assert.equal(skipped.isError, true);
+  assert.equal(skipped._meta?.exitCode, 2);
+  assert.equal(skipped._meta?.policyFailed, false);
+
   const inconsistent = summarizePreflightResult({
     content: [{ type: "text", text: "policy failure" }],
     structuredContent: {
@@ -1371,15 +1385,18 @@ test("MCP preflight adds injection_include globs to the injection scope", () => 
       responses.find((response) => response.id === id)?.result as
         | {
             isError?: boolean;
-            structuredContent?: { checks?: Array<{ id: string; status: string }> };
+            structuredContent?: { decision?: string; checks?: Array<{ id: string; status: string }> };
             _meta?: { exitCode?: number };
           }
         | undefined;
     const plain = read(2);
-    assert.notEqual(plain?.isError, true, stderr);
+    assert.equal(plain?.isError, true);
+    assert.equal(plain?.structuredContent?.decision, "incomplete");
+    assert.equal(plain?._meta?.exitCode, 2);
     assert.equal(plain?.structuredContent?.checks?.find((check) => check.id === "injection")?.status, "pass");
     const withDocs = read(3);
     assert.notEqual(withDocs?.isError, true, stderr);
+    assert.equal(withDocs?.structuredContent?.decision, "fail");
     assert.equal(withDocs?._meta?.exitCode, 1);
     assert.equal(withDocs?.structuredContent?.checks?.find((check) => check.id === "injection")?.status, "fail");
   } finally {

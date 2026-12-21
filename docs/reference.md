@@ -442,6 +442,19 @@ A hash proves integrity, not authorship. `--sign` signs the hash with an Ed25519
 
 A receipt carries `{version, tool, toolVersion, createdAt, commit, branch, dirty, diff, files, tests, preflight, hash, signature?}`; newer receipts may also include `worktreeHash` and `intentAssessment`. `tests` is `{command, exitCode, timedOut, durationMs, passed, outputTail}` or `null` with `--no-run`; `preflight` is the same report `preflight` prints. Outside a repository the receipt can only be written to an explicit path with `--out`.
 
+### `prove`
+
+One command that produces one proof artifact. It runs the offline preflight, runs the test command (from `--command`, `testCommand` in config, or auto-detection; skip with `--no-run`), builds and optionally signs a receipt, and writes `.git/oc-pilot/proof.json` (override with `-o`). If a Flight Recorder session is active, it adds a `prove` note and a `prove-pass-*` / `prove-fail-*` checkpoint; `--start-flight` starts a session when none is active and `--no-flight` disables journal writes.
+
+```bash
+oc-pilot prove --staged
+oc-pilot prove --base main --command "npm test"
+oc-pilot prove --staged --sign --key receipt.key --json
+oc-pilot prove --staged --start-flight --flight-name "fix auth"
+```
+
+The artifact is `{version, tool, toolVersion, createdAt, decision, commit, branch, dirty, diff, preflight, invariants?, tests, receipt: {path, hash, signature}, flight: {id, checkpoint, commit} | null}`. Exit code is 0 for `pass`, 1 for `fail` and 2 for usage or save errors. `--format sarif` prints preflight findings in SARIF 2.1.0 while still writing the artifact. All preflight flags are accepted.
+
 ### `ready`
 
 Scores how ready a repository is for an AI agent. One offline number from 0 to 100 across nine checks: tests (15), lockfile (10), git hooks (15), Slop Index (15), a fresh receipt (10), agent instructions (10), CI (5), config (5) and security (15). Each check is `pass`, `warn` or `fail` and earns 100%, 50% or 0% of its weight. The security check runs the deterministic SAST and route-authorization rules over the repository and respects `.oc-pilot/baseline.json`. No model call, no network, but it does require a git repository. The hooks check also verifies that installed managed hooks (pre-commit and pre-push) can resolve an oc-pilot binary and use the same version; a hook that would silently skip or run a stale binary is reported as a warning.
@@ -964,7 +977,7 @@ Environment variables: `OC_PILOT_ENGINE`, `OC_PILOT_BASE_URL`, `OC_PILOT_API_KEY
 
 ## MCP server
 
-MCP input and policy errors preserve their readable `content` text and `isError: true`, and add `structuredContent.code`: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED`, `CONFIRMATION_REQUIRED`, `UNKNOWN_TOOL`, `PROFILE_UNAVAILABLE`, `CALL_BUDGET_EXHAUSTED`, `METRICS_UNAVAILABLE` or `CHECK_INCOMPLETE`. Clients can distinguish malformed arguments, policy denials, unavailable tools, incomplete checks and exhausted budgets without parsing error text. A `metrics` call with unexpected arguments returns `INVALID_INPUT`. Both `check` and `preflight` expose a stable `decision` field (`pass`, `fail` or `incomplete`) and advertise their `outputSchema` in `tools/list`; unrecognized preflight check IDs or statuses fail closed as incomplete.
+MCP input and policy errors preserve their readable `content` text and `isError: true`, and add `structuredContent.code`: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED`, `CONFIRMATION_REQUIRED`, `UNKNOWN_TOOL`, `PROFILE_UNAVAILABLE`, `CALL_BUDGET_EXHAUSTED`, `METRICS_UNAVAILABLE` or `CHECK_INCOMPLETE`. Clients can distinguish malformed arguments, policy denials, unavailable tools, incomplete checks and exhausted budgets without parsing error text. A `metrics` call with unexpected arguments returns `INVALID_INPUT`. Both `check` and `preflight` expose a stable `decision` field (`pass`, `fail` or `incomplete`) and advertise their `outputSchema` in `tools/list`; `preflight` marks skipped checks as incomplete with `isError: true` and exit code 2. Unrecognized check IDs or statuses fail closed as incomplete.
 
 Registry entry: [`io.github.MyNameIsNikki/oc-pilot`](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.MyNameIsNikki%2Foc-pilot). Install with `npx -y oc-pilot@0.196.0 mcp --read-only`; metadata and npm ownership marker are maintained in `server.json` and `package.json` (`mcpName`).
 

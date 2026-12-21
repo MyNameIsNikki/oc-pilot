@@ -11,6 +11,7 @@ const root = fileURLToPath(new URL(`../${output}`, import.meta.url));
 
 function clean(directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) continue;
     const path = join(directory, entry.name);
     if (entry.isDirectory()) clean(path);
     else if (entry.isFile() && /\.test\.js(?:\.map)?$/.test(entry.name)) unlinkSync(path);

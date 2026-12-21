@@ -71,6 +71,7 @@ const COMMANDS: Readonly<Record<string, CommandLoader>> = {
   invariants: () => import("./commands/invariants.js").then((m) => m.runInvariants),
   preflight: () => import("./commands/preflight.js").then((m) => m.runPreflight),
   receipt: () => import("./commands/receipt.js").then((m) => m.runReceipt),
+  prove: () => import("./commands/prove.js").then((m) => m.runProve),
   ready: () => import("./commands/ready.js").then((m) => m.runReady),
   commit: () => import("./commands/commit.js").then((m) => m.runCommit),
   "install-hook": () => import("./commands/install-hook.js").then((m) => m.runInstallHook),

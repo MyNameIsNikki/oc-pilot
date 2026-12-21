@@ -1,11 +1,20 @@
 # Changelog
 
+## 0.197.0
+
+- Add `oc-pilot prove`: one command that runs offline preflight, runs tests, builds an optional Ed25519-signed receipt, records a Flight Recorder note and checkpoint when a session is active, and writes `.git/oc-pilot/proof.json` with a single `pass`/`fail` decision.
+- Upgrade the composite GitHub Action: `preflight` and `prove` commands, optional PR proof comment (`pr-comment`), SARIF output (`sarif` input, `sarif-file` and `exit-code` outputs) and a job summary.
+- `check-package.mjs` now verifies `server.json` and `glama.json` stay in sync with `package.json` and that `action.yml` documents the core commands.
+- Include `llms.txt` in the npm package and keep it in sync with the full command list; CLI unknown-command hint lists every command.
+- Skip symbolic links when cleaning test output.
+
 ## 0.196.0
 
 - Add the same stable `decision` field (`pass`, `fail`, `incomplete`) to MCP `check` results and advertise it in the tool output schema.
 - Keep the vaccine store cleanup test independent of temporary Git repository handles on Windows.
 - Clarify the brand around Inspect → Check → Prove, add reproducible demo and evaluation protocol docs, and sharpen compact MCP tool descriptions without adding performance claims.
 - Treat unknown check IDs or statuses in an MCP preflight payload as malformed and return `CHECK_INCOMPLETE` instead of silently mapping them to an unavailable check.
+- Make MCP `preflight` align `isError` and exit code with its normalized `incomplete` decision when checks are skipped.
 - Full test suite: 1087 passed, 0 failed, 5 platform-specific skips; version 0.196.0.
 
 ## 0.193.0

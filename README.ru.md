@@ -250,6 +250,13 @@ npx -y oc-pilot@latest receipt --staged
 npx -y oc-pilot@latest receipt --verify
 ```
 
+`oc-pilot prove` объединяет preflight, прогон тестов и квитанцию в одну команду и пишет `.git/oc-pilot/proof.json` с вердиктом `pass` или `fail`. `--sign --key receipt.key` подписывает квитанцию, `--start-flight` записывает чекпоинт в Flight Recorder. GitHub Action умеет публиковать тот же результат комментарием в PR (`pr-comment: "true"`) и отдавать SARIF (`sarif: "true"` при `command: preflight`).
+
+```sh
+npx -y oc-pilot@latest prove --staged
+npx -y oc-pilot@latest prove --base main --command "npm test" --json
+```
+
 Flight Recorder ведёт локальную хеш-цепочку событий. Он может записывать команды и заметки, создавать контрольные точки рабочего дерева, повторять checkpoint в отдельном worktree и экспортировать redacted bundle.
 
 ```sh

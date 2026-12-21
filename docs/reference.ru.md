@@ -453,6 +453,19 @@ oc-pilot receipt --verify --public-key receipt.key.pub
 
 Квитанция содержит `{version, tool, toolVersion, createdAt, commit, branch, dirty, diff, files, tests, preflight, hash, signature?}`; новые квитанции также могут содержать `worktreeHash` и `intentAssessment`. `tests` — `{command, exitCode, timedOut, durationMs, passed, outputTail}` или `null` при `--no-run`; `preflight` — тот же отчёт, что печатает `preflight`. Вне репозитория квитанцию можно записать только в явный путь через `--out`.
 
+### `prove`
+
+Одна команда — одно доказательство. Запускает офлайн-preflight, прогоняет команду тестов (из `--command`, `testCommand` в конфиге или автоопределения; отключается через `--no-run`), собирает и при необходимости подписывает квитанцию и пишет артефакт `.git/oc-pilot/proof.json` (путь меняется через `-o`). Если в репозитории активен полёт Flight Recorder, добавляет заметку `prove` и чекпоинт `prove-pass-*` или `prove-fail-*`; `--start-flight` начинает сессию, если её нет, а `--no-flight` отключает запись в журнал.
+
+```bash
+oc-pilot prove --staged
+oc-pilot prove --base main --command "npm test"
+oc-pilot prove --staged --sign --key receipt.key --json
+oc-pilot prove --staged --start-flight --flight-name "fix auth"
+```
+
+Артефакт содержит `{version, tool, toolVersion, createdAt, decision, commit, branch, dirty, diff, preflight, invariants?, tests, receipt: {path, hash, signature}, flight: {id, checkpoint, commit} | null}`. Код возврата 0 для `pass`, 1 для `fail`, 2 для ошибки аргументов или сохранения. `--format sarif` печатает находки preflight в SARIF 2.1.0 и всё равно записывает артефакт. Принимаются все флаги preflight.
+
 ### `ready`
 
 Оценивает готовность репозитория к работе с ИИ-агентом. Одно офлайн-число от 0 до 100 по девяти проверкам: тесты (15), lockfile (10), git-хуки (15), Slop Index (15), свежая квитанция (10), инструкции для агента (10), CI (5), конфиг (5) и безопасность (15). Каждая проверка даёт `pass`, `warn` или `fail` и приносит 100%, 50% или 0% своего веса. Проверка безопасности прогоняет детерминированные правила SAST и авторизации маршрутов по репозиторию и учитывает `.oc-pilot/baseline.json`. Модель не вызывается, сеть не используется, но нужен git-репозиторий. Проверка хуков также убеждается, что установленные управляемые хуки pre-commit и pre-push могут найти бинарник oc-pilot и используют ту же версию; хук, который молча пропустит проверку или запустит устаревший бинарник, показывается как предупреждение.
@@ -916,7 +929,7 @@ const TOKEN = "sk-proj-..."; // oc-pilot:ignore-secret
 
 ## MCP-сервер
 
-Ошибки входных данных и политик сохраняют читаемый текст в `content` и `isError: true`, дополняя ответ `structuredContent.code`: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED`, `CONFIRMATION_REQUIRED`, `UNKNOWN_TOOL`, `PROFILE_UNAVAILABLE`, `CALL_BUDGET_EXHAUSTED`, `METRICS_UNAVAILABLE` или `CHECK_INCOMPLETE`. Клиент различает неверные аргументы, отказы политик, недоступные инструменты, неполные проверки и исчерпанный бюджет без разбора текста сообщения. `metrics` с неожиданными аргументами возвращает `INVALID_INPUT`. Инструменты `check` и `preflight` возвращают стабильное поле `decision` (`pass`, `fail` или `incomplete`) и публикуют свои `outputSchema` в `tools/list`; неизвестный ID проверки или статус делает результат неполным, без fail-open нормализации.
+Ошибки входных данных и политик сохраняют читаемый текст в `content` и `isError: true`, дополняя ответ `structuredContent.code`: `INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED`, `CONFIRMATION_REQUIRED`, `UNKNOWN_TOOL`, `PROFILE_UNAVAILABLE`, `CALL_BUDGET_EXHAUSTED`, `METRICS_UNAVAILABLE` или `CHECK_INCOMPLETE`. Клиент различает неверные аргументы, отказы политик, недоступные инструменты, неполные проверки и исчерпанный бюджет без разбора текста сообщения. `metrics` с неожиданными аргументами возвращает `INVALID_INPUT`. Инструменты `check` и `preflight` возвращают стабильное поле `decision` (`pass`, `fail` или `incomplete`) и публикуют свои `outputSchema` в `tools/list`; если какая-либо проверка пропущена, `preflight` возвращает `isError: true` и код выхода 2. Неизвестный ID проверки или статус fail-closed превращает результат в неполный.
 
 Запись в официальном Registry: [`io.github.MyNameIsNikki/oc-pilot`](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.MyNameIsNikki%2Foc-pilot). Запуск: `npx -y oc-pilot@0.196.0 mcp --read-only`; метаданные и маркер владения npm поддерживаются в `server.json` и `package.json` (`mcpName`).
 
