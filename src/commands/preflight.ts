@@ -9,8 +9,10 @@ import { asBoolean, asString, type ArgsValues } from "../core/parse.js";
 import { buildPreflightReport, renderPreflight, type PreflightCheckId } from "../core/preflight.js";
 import { collectPreflightInput } from "../core/preflight-run.js";
 import { preflightSarif } from "../core/preflight-sarif.js";
+import { parsePolicyPreset, policyPresetHelp } from "../core/policy-preset.js";
 
 const OPTIONS: OptionSpec = withCommon({
+  preset: { type: "string" },
   diff: { type: "string" },
   stdin: { type: "boolean" },
   staged: { type: "boolean" },
@@ -46,6 +48,8 @@ const HELP = `Использование:
 возврата для CI.
 
 Опции:
+      --preset <name>       пресет политики (флаги ниже переопределяют его):
+${policyPresetHelp()}
       --base <ref>          сравнить с ref (git diff ref...HEAD)
       --staged              проверить staged-изменения
       --unstaged            проверить unstaged-изменения
@@ -122,27 +126,29 @@ export async function runPreflight(argv: string[]): Promise<number> {
   }
 
   const ctx = resolveContext(values);
-  const disabled: PreflightCheckId[] = [];
-  if (asBoolean(values, "no-secret-scan")) disabled.push("secrets");
-  if (asBoolean(values, "no-sast")) disabled.push("sast");
-  if (asBoolean(values, "no-authz")) disabled.push("authz");
-  if (asBoolean(values, "no-deps")) disabled.push("deps");
-  if (asBoolean(values, "no-tests")) disabled.push("tests");
-  if (asBoolean(values, "no-slop")) disabled.push("slop");
-  if (asBoolean(values, "no-honeypot")) disabled.push("honeypot");
-  if (asBoolean(values, "no-injection")) disabled.push("injection");
+  const presetRaw = asString(values, "preset");
+  const preset = presetRaw === undefined ? undefined : parsePolicyPreset(presetRaw);
+  const disabled = new Set<PreflightCheckId>(preset?.disabled ?? []);
+  if (asBoolean(values, "no-secret-scan")) disabled.add("secrets");
+  if (asBoolean(values, "no-sast")) disabled.add("sast");
+  if (asBoolean(values, "no-authz")) disabled.add("authz");
+  if (asBoolean(values, "no-deps")) disabled.add("deps");
+  if (asBoolean(values, "no-tests")) disabled.add("tests");
+  if (asBoolean(values, "no-slop")) disabled.add("slop");
+  if (asBoolean(values, "no-honeypot")) disabled.add("honeypot");
+  if (asBoolean(values, "no-injection")) disabled.add("injection");
 
   const data = await loadDiff(values, ctx, positionals, { optionalGit: true });
 
-  const gate = parseGate(asString(values, "fail-on-issue"));
+  const gate = parseGate(asString(values, "fail-on-issue") ?? preset?.gate);
   const input = collectPreflightInput(ctx.cwd, data, {
-    disabled,
+    disabled: [...disabled],
     depsGate: gate,
     sastGate: gate,
     authzGate: gate === "high" ? "high" : "medium",
-    maxSlopDelta: optionalNumber(values, "max-delta"),
+    maxSlopDelta: optionalNumber(values, "max-delta") ?? preset?.maxSlopDelta,
     since: asString(values, "since"),
-    includeTests: asBoolean(values, "include-tests"),
+    includeTests: asBoolean(values, "include-tests") || (preset?.includeTests ?? false),
     injectionWholeRepo: asBoolean(values, "injection-whole-repo") || ctx.config.preflightInjectionWholeRepo,
     injectionInclude: [
       ...(ctx.config.preflightInjectionInclude ?? []),

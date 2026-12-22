@@ -430,6 +430,8 @@ oc-pilot preflight --staged --no-sast
 
 Проблемы зависимостей ограничены скоупом: preflight сообщает только о файлах, которые меняет дифф, и о пакетах, названных в добавленных строках, поэтому старый репозиторий не падает на первом же запуске. Находки, записанные в `.oc-pilot/baseline.json`, по умолчанию скрываются, поэтому гейт сообщает только о новых проблемах; `receipt` использует тот же baseline. `--fail-on-issue` (по умолчанию `high`) задаёт порог и для находок SAST, и для авторизации маршрутов, и для severity зависимостей, а `--max-delta` (по умолчанию 10 пунктов) — порог Slop Index; каждую проверку можно отключить через `--no-secret-scan`, `--no-sast`, `--no-authz`, `--no-deps`, `--no-tests` или `--no-slop`. Код возврата 1, если хоть одна проверка упала, иначе 0 — один шаг CI заменяет шесть.
 
+`--preset <name>` разворачивается в именованную политику; явные флаги её переопределяют: `strict` (все проверки, дельта Slop Index 0, тестовые файлы тоже сканируются), `startup` (все проверки, дельта Slop Index до 25), `legacy` (slop и honeypot отключены) и `ci-fast` (только секреты, SAST, authz и тесты; slop, honeypot, injection и deps отключены). `receipt` и `prove` принимают тот же `--preset`.
+
 JSON-отчёт — `{status, decision, checks, diff, injectionScope}`, где `decision` — стабильный вердикт `pass`, `fail` или `incomplete`, `injectionScope` показывает режим и include/exclude фильтры; каждая проверка содержит `{id, label, status, summary, details}`, а `status` равен `pass`, `fail` или `skip`. Повреждённый или недоступный отчёт CLI нормализуется в `decision: "incomplete"` с подсказкой для повторного запуска.
 
 ### `receipt`

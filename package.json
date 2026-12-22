@@ -1,6 +1,6 @@
 {
   "name": "oc-pilot",
-  "version": "0.197.0",
+  "version": "0.198.0",
   "mcpName": "io.github.MyNameIsNikki/oc-pilot",
   "description": "Local CLI and read-only MCP for AI-generated changes and fix verification",
   "type": "module",
@@ -51,6 +51,7 @@
     "test:coverage": "npm run build && npm run build:test && node --test --test-concurrency=8 --experimental-test-coverage \".test-dist/**/*.test.js\"",
     "check": "tsc -p tsconfig.json --noEmit",
     "prompt:export": "npm run build && node scripts/export-prompt.mjs",
+    "eval": "npm run build && node scripts/eval.mjs",
     "prepublishOnly": "npm test"
   },
   "keywords": [

@@ -73,6 +73,17 @@ test("prove signs the receipt and records a flight checkpoint when asked", (t) =
   assert.equal(JSON.parse(verify.stdout).signature, "valid");
 });
 
+test("prove --preset legacy disables slop and honeypot checks", (t) => {
+  const cwd = gitRepo(t, "oc-pilot-prove-preset-");
+  const result = runCli(["prove", "--preset", "legacy", "--no-run", "--json"], cwd);
+  assert.equal(result.status, 0, result.stderr);
+  const proof = JSON.parse(result.stdout) as ProofArtifact;
+  const status = Object.fromEntries(proof.preflight.checks.map((check) => [check.id, check.status]));
+  assert.equal(status.slop, "skip");
+  assert.equal(status.honeypot, "skip");
+  assert.equal(status.secrets, "pass");
+});
+
 test("prove --no-flight leaves the flight journal untouched", (t) => {
   const cwd = gitRepo(t, "oc-pilot-prove-noflight-");
   const start = runCli(["flight", "start", "--name", "idle"], cwd);

@@ -9,6 +9,7 @@ import { COMMON_HELP, parseCommandArgs, resolveContext, withCommon, type OptionS
 import { asBoolean, asString, type ArgsValues } from "../core/parse.js";
 import { collectPreflight } from "../core/preflight-run.js";
 import type { PreflightCheckId } from "../core/preflight.js";
+import { parsePolicyPreset, policyPresetHelp } from "../core/policy-preset.js";
 import { detectTestCommand } from "../core/project.js";
 import {
   RECEIPT_VERSION,
@@ -30,6 +31,7 @@ import {
 import { VERSION } from "../version.js";
 
 const OPTIONS: OptionSpec = withCommon({
+  preset: { type: "string" },
   verify: { type: "boolean" },
   "require-complete": { type: "boolean" },
   sign: { type: "boolean" },
@@ -73,6 +75,8 @@ preflight, а также SHA-256 всех этих данных. Модель н
 По умолчанию файл лежит в .git/oc-pilot/receipt.json.
 
 Опции:
+      --preset <name>       пресет политики preflight (флаги ниже переопределяют его):
+${policyPresetHelp()}
       --verify              проверить сохранённую квитанцию вместо создания
       --require-complete    с --verify требовать тесты и полный preflight
       --sign                подписать квитанцию Ed25519-ключом
@@ -245,24 +249,26 @@ export async function runReceipt(argv: string[]): Promise<number> {
     return runVerify(values, ctx);
   }
 
-  const disabled: PreflightCheckId[] = [];
-  if (asBoolean(values, "no-secret-scan")) disabled.push("secrets");
-  if (asBoolean(values, "no-sast")) disabled.push("sast");
-  if (asBoolean(values, "no-authz")) disabled.push("authz");
-  if (asBoolean(values, "no-deps")) disabled.push("deps");
-  if (asBoolean(values, "no-tests")) disabled.push("tests");
-  if (asBoolean(values, "no-slop")) disabled.push("slop");
-  if (asBoolean(values, "no-injection")) disabled.push("injection");
-  if (asBoolean(values, "no-honeypot")) disabled.push("honeypot");
+  const presetRaw = asString(values, "preset");
+  const preset = presetRaw === undefined ? undefined : parsePolicyPreset(presetRaw);
+  const disabled = new Set<PreflightCheckId>(preset?.disabled ?? []);
+  if (asBoolean(values, "no-secret-scan")) disabled.add("secrets");
+  if (asBoolean(values, "no-sast")) disabled.add("sast");
+  if (asBoolean(values, "no-authz")) disabled.add("authz");
+  if (asBoolean(values, "no-deps")) disabled.add("deps");
+  if (asBoolean(values, "no-tests")) disabled.add("tests");
+  if (asBoolean(values, "no-slop")) disabled.add("slop");
+  if (asBoolean(values, "no-injection")) disabled.add("injection");
+  if (asBoolean(values, "no-honeypot")) disabled.add("honeypot");
 
   const data = await loadDiff(values, ctx, positionals, { optionalGit: true });
-  const gate = parseGate(asString(values, "fail-on-issue"));
+  const gate = parseGate(asString(values, "fail-on-issue") ?? preset?.gate);
   const preflight = collectPreflight(ctx.cwd, data, {
-    disabled,
+    disabled: [...disabled],
     depsGate: gate,
     sastGate: gate,
     authzGate: gate === "high" ? "high" : "medium",
-    maxSlopDelta: optionalNumber(values, "max-delta"),
+    maxSlopDelta: optionalNumber(values, "max-delta") ?? preset?.maxSlopDelta,
     since: asString(values, "since"),
     injectionWholeRepo: asBoolean(values, "injection-whole-repo") || ctx.config.preflightInjectionWholeRepo,
     injectionInclude: [

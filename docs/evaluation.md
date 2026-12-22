@@ -76,4 +76,10 @@ safe changes |   |                |                      |            |
 incomplete |     |                |                      |            |
 ```
 
-Until this protocol has a populated, reviewed dataset, describe the built-in tests as regression coverage—not as detection-rate evidence.
+Until this protocol has a populated, reviewed dataset, describe the built-in tests as regression coverage-not as detection-rate evidence.
+
+## Built-in smoke harness
+
+`npm run eval` (repository checkout only, after `npm run build`) runs `scripts/eval.mjs`: 20 labelled diff cases covering secrets, test weakening, SAST, route authorization, prompt injection and safe controls. Each case builds a temporary git repository, runs `oc-pilot preflight --staged --no-slop --no-deps --json` offline, and checks both the verdict and the failing check IDs. Use `--filter <name-or-category>` to narrow the run and `--json` for machine-readable output.
+
+This harness is a smoke set for catching regressions in detector wiring; it is not the 50+ case external evaluation dataset described above and must not be quoted as a detection-rate benchmark.

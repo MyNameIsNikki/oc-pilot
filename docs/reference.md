@@ -419,6 +419,8 @@ oc-pilot preflight --staged --no-sast
 
 Dependency issues are scoped: preflight reports only problems in files the diff changes or packages named in added lines, so a legacy repository does not fail on the first run. Findings recorded in `.oc-pilot/baseline.json` are hidden by default, so the gate reports only new problems; `receipt` uses the same baseline. `--fail-on-issue` (default `high`) sets the gate for SAST, route authorization and dependency severity, and `--max-delta` (default 10 points) sets the Slop Index gate; each check can be disabled with `--no-secret-scan`, `--no-sast`, `--no-authz`, `--no-deps`, `--no-tests` or `--no-slop`. The exit code is 1 if any check fails and 0 otherwise, so one CI step replaces six.
 
+`--preset <name>` expands into a named policy; explicit flags override it: `strict` (all checks, Slop Index delta 0, test files scanned), `startup` (all checks, Slop Index delta up to 25), `legacy` (slop and honeypot disabled) and `ci-fast` (secrets, SAST, authz and tests only; slop, honeypot, injection and deps disabled). `receipt` and `prove` accept the same `--preset`.
+
 The JSON report is `{status, decision, checks, diff}`, where `decision` is the stable `pass`, `fail` or `incomplete` verdict and each check carries `{id, label, status, summary, details}` with `status` equal to `pass`, `fail` or `skip`. A malformed or unavailable CLI report is normalized to `decision: "incomplete"` with a retry hint.
 
 ### `receipt`

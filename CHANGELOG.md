@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.198.0
+
+- Add policy presets `--preset strict|startup|legacy|ci-fast` for `preflight`, `receipt` and `prove`; explicit flags override the preset.
+- Add an offline evaluation smoke harness (`npm run eval`): 20 labelled cases across secrets, test weakening, SAST, authz, injection and safe controls, checking both the verdict and the failing check IDs.
+
 ## 0.197.0
 
 - Add `oc-pilot prove`: one command that runs offline preflight, runs tests, builds an optional Ed25519-signed receipt, records a Flight Recorder note and checkpoint when a session is active, and writes `.git/oc-pilot/proof.json` with a single `pass`/`fail` decision.

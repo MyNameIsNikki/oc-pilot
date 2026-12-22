@@ -41,6 +41,7 @@ Useful alternatives:
 ```bash
 oc-pilot check preflight --unstaged
 oc-pilot check preflight --base main
+oc-pilot check preflight --preset legacy
 oc-pilot security scan --staged
 oc-pilot test guard --staged
 oc-pilot arch boundaries
@@ -71,6 +72,8 @@ oc-pilot flight export --key flight.key --output flight.json
 - Receipts with commit, diff, test and preflight evidence, plus optional Ed25519 signatures.
 - One-command proof artifact (`oc-pilot prove`): preflight + tests + receipt + optional flight checkpoint in `.git/oc-pilot/proof.json`.
 - A GitHub Action with PR proof comments and SARIF output for Code Scanning.
+- Policy presets for preflight, receipt and prove: `strict`, `startup`, `legacy`, `ci-fast`.
+- An offline 20-case evaluation smoke harness (`npm run eval` in a repository checkout).
 - Reproducible fail-to-pass proof for one regression claim.
 - A controlled MCP interface: read-only by default, explicit write permissions, compact and full profiles.
 
