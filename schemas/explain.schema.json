@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MyNameIsNikki/oc-pilot/main/schemas/explain.schema.json",
+  "title": "oc-pilot explain JSON output",
+  "description": "Machine-readable output of `oc-pilot explain --json`. schemaVersion changes only on breaking changes.",
+  "type": "object",
+  "required": ["schemaVersion", "createdAt", "recipe", "model", "target", "findings"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "createdAt": { "type": "string" },
+    "recipe": { "type": "string" },
+    "model": { "type": ["string", "null"] },
+    "target": {
+      "type": ["object", "null"],
+      "required": ["file", "line"],
+      "properties": {
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": true
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["severity", "text"],
+        "properties": {
+          "severity": { "type": "string" },
+          "location": { "type": "string" },
+          "text": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

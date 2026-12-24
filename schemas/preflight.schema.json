@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MyNameIsNikki/oc-pilot/main/schemas/preflight.schema.json",
+  "title": "oc-pilot preflight JSON report",
+  "description": "Machine-readable output of `oc-pilot preflight --json`. schemaVersion changes only on breaking changes.",
+  "type": "object",
+  "required": ["schemaVersion", "status", "checks", "diff"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "status": { "enum": ["pass", "fail"] },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "status", "summary", "details"],
+        "properties": {
+          "id": { "enum": ["secrets", "sast", "authz", "deps", "tests", "slop", "honeypot", "injection"] },
+          "label": { "type": "string" },
+          "status": { "enum": ["pass", "fail", "skip"] },
+          "summary": { "type": "string" },
+          "details": { "type": "array", "items": { "type": "string" } }
+        },
+        "additionalProperties": true
+      }
+    },
+    "diff": {
+      "type": "object",
+      "required": ["source", "files", "additions", "deletions"],
+      "properties": {
+        "source": { "type": "string" },
+        "files": { "type": "integer", "minimum": 0 },
+        "additions": { "type": "integer", "minimum": 0 },
+        "deletions": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "injectionScope": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["diff", "whole-repo"] },
+        "include": { "type": "array", "items": { "type": "string" } },
+        "exclude": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": true
+    },
+    "ratchet": {
+      "type": "object",
+      "required": ["baseline", "updated", "total", "suppressed", "remaining", "entries"],
+      "properties": {
+        "baseline": { "type": "string" },
+        "updated": { "type": "boolean" },
+        "total": { "type": "integer", "minimum": 0 },
+        "suppressed": { "type": "integer", "minimum": 0 },
+        "remaining": { "type": "integer", "minimum": 0 },
+        "entries": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "invariants": {}
+  },
+  "additionalProperties": true
+}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.200.0
+
+- `prove --verify [proof.json]` verifies a proof artifact offline: receipt hash, artifact-to-receipt binding (hash, signature, commit, branch, diff, preflight, tests), decision consistency with receipt evidence, optional Ed25519 signature (`--public-key`, `OC_PILOT_RECEIPT_PUBLIC_KEY`, `.oc-pilot/receipt.pub`) and optional `HEAD` match (`--check-commit`). The receipt is located next to the artifact or via `--receipt <file>`. Exit code 0 when valid, 1 otherwise; `--json` prints the full report.
+- Ratchet mode: `preflight`, `receipt` and `prove` accept `--update-baseline` (write `.oc-pilot/ratchet.json` from current findings and suppress them) and `--baseline <file>`; the default baseline is picked up automatically when the file exists. Fingerprints are line-independent and cover secrets, SAST, authz, deps, tests, injection and honeypot, and the report gains a `ratchet` summary.
+- Versioned JSON contracts: `preflight --json`, `explain --json`, `prove --json` and `prove --verify --json` carry `schemaVersion: 1`; JSON Schemas ship in `schemas/` and are included in the npm package.
+
 ## 0.199.0
 
 - `prove` now reports an honest `incomplete` decision (with `evidenceStatus` and `evidenceReasons`, artifact version 2) when no check failed but a required preflight check was skipped or tests did not run; `--require-complete` makes `incomplete` exit with code 3.

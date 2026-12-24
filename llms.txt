@@ -30,7 +30,7 @@ oc-pilot receipt --staged
 oc-pilot flight prove --claim "the regression is fixed" -- node --test test/regression.test.mjs
 ```
 
-`oc-pilot prove --staged` runs preflight, the test command, builds a receipt and writes `.git/oc-pilot/proof.json` with a `pass`, `fail` or `incomplete` decision (`incomplete` means a required check was skipped or tests were not run; `--require-complete` exits 3 on it). `--sign --key receipt.key` signs the receipt; `--start-flight` records a checkpoint in the Flight Recorder.
+`oc-pilot prove --staged` runs preflight, the test command, builds a receipt and writes `.git/oc-pilot/proof.json` with a `pass`, `fail` or `incomplete` decision (`incomplete` means a required check was skipped or tests were not run; `--require-complete` exits 3 on it). `--sign --key receipt.key` signs the receipt; `--start-flight` records a checkpoint in the Flight Recorder. `oc-pilot prove --verify [proof.json] [--receipt <file>] [--public-key <file>] [--check-commit] [--json]` verifies an artifact offline: receipt hash, artifact-to-receipt binding, decision consistency, signature and optional HEAD match (exit 0 valid, 1 invalid). `oc-pilot preflight --update-baseline` writes `.oc-pilot/ratchet.json` and suppresses known findings by fingerprint; `--baseline <file>` selects a baseline (also accepted by `receipt` and `prove`). JSON reports carry `schemaVersion: 1`; schemas live in `schemas/*.schema.json`.
 
 ## GitHub Action
 
@@ -70,7 +70,9 @@ oc-pilot flight export --key flight.key --output flight.json
 - Failing-test triage and generated tests that must stay green.
 - Flight Recorder sessions, checkpoints, replay, compare, bisect and redacted export bundles.
 - Receipts with commit, diff, test and preflight evidence, plus optional Ed25519 signatures.
-- One-command proof artifact (`oc-pilot prove`): preflight + tests + receipt + optional flight checkpoint in `.git/oc-pilot/proof.json`.
+- One-command proof artifact (`oc-pilot prove`): preflight + tests + receipt + optional flight checkpoint in `.git/oc-pilot/proof.json`, plus offline `prove --verify`.
+- Ratchet baseline (`.oc-pilot/ratchet.json`) with per-finding fingerprints for preflight, receipt and prove.
+- Versioned JSON contracts (`schemaVersion: 1`) with JSON Schemas in `schemas/`.
 - A GitHub Action with PR proof comments and SARIF output for Code Scanning.
 - Policy presets for preflight, receipt and prove: `strict`, `startup`, `legacy`, `ci-fast`.
 - An offline 20-case evaluation smoke harness (`npm run eval` in a repository checkout).

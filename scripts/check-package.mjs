@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const [pkg] = JSON.parse(readFileSync(0, "utf8"));
 const paths = pkg.files.map(({ path }) => path);
-for (const required of ["dist/cli.js", "dist/mcp.js", "server.json", "llms.txt"]) {
+for (const required of ["dist/cli.js", "dist/mcp.js", "server.json", "llms.txt", "schemas/preflight.schema.json", "schemas/explain.schema.json", "schemas/prove.schema.json"]) {
   assert.ok(paths.includes(required), `Missing from npm package: ${required}`);
 }
 for (const prefix of ["prompts/", "docs/", "skills/"]) {

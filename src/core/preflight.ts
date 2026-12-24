@@ -19,11 +19,23 @@ export interface PreflightCheck {
   details: string[];
 }
 
+/** Ratchet baseline outcome attached to a preflight report when baseline mode is active. */
+export interface RatchetSummary {
+  baseline: string;
+  updated: boolean;
+  /** Fingerprints found in the current diff before baseline filtering. */
+  total: number;
+  suppressed: number;
+  remaining: number;
+  entries: number;
+}
+
 export interface PreflightReport {
   status: "pass" | "fail";
   checks: PreflightCheck[];
   diff: { source: string; files: number; additions: number; deletions: number };
   injectionScope?: { mode: "diff" | "whole-repo"; include?: string[]; exclude?: string[] };
+  ratchet?: RatchetSummary;
 }
 
 export interface PreflightInput {
@@ -50,6 +62,8 @@ export interface PreflightInput {
   /** Maximum allowed Slop Index growth. Default: 10. */
   maxSlopDelta?: number;
   injectionScope?: { mode: "diff" | "whole-repo"; include?: string[]; exclude?: string[] };
+  /** Set by ratchet mode in the command layer; passed through to the report. */
+  ratchet?: RatchetSummary;
 }
 
 const LABELS: Record<PreflightCheckId, string> = {
@@ -300,6 +314,7 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
       deletions: input.diff.stats.deletions,
     },
     injectionScope: input.injectionScope,
+    ...(input.ratchet ? { ratchet: input.ratchet } : {}),
   };
 }
 
@@ -313,6 +328,12 @@ export function renderPreflight(report: PreflightReport): string {
     const mark = item.status === "pass" ? "OK  " : item.status === "fail" ? "FAIL" : "SKIP";
     lines.push(`${mark}  ${item.id.padEnd(width)}  ${item.summary}`);
     for (const detail of item.details) lines.push(`      ${detail}`);
+  }
+  if (report.ratchet) {
+    const { baseline, updated, total, suppressed, remaining, entries } = report.ratchet;
+    lines.push(
+      `Ratchet: ${updated ? "baseline обновлён" : "baseline"} ${baseline}; подавлено ${String(suppressed)} из ${String(total)}, новых ${String(remaining)}; записей в baseline: ${String(entries)}.`,
+    );
   }
   const failed = report.checks.filter((item) => item.status === "fail").length;
   lines.push("");

@@ -1,63 +1,40 @@
 import { mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, lstatSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
-import { runShellCommand } from "../core/command.js";
-import type { DepSeverity } from "../core/deps-health.js";
-import { describeDiffSource, loadDiff } from "../core/diff-source.js";
+import { loadDiff } from "../core/diff-source.js";
 import { PilotError } from "../core/errors.js";
 import { activeFlight, addFlightNote, createCheckpoint, startFlight } from "../core/flight.js";
-import { checkInvariants } from "../core/invariants.js";
+import { writeOutput } from "../core/io.js";
 import { log } from "../core/log.js";
 import { COMMON_HELP, parseCommandArgs, resolveContext, withCommon, type OptionSpec } from "../core/options.js";
 import { asBoolean, asString, type ArgsValues } from "../core/parse.js";
-import { buildPreflightReport, renderPreflight, type PreflightCheckId, type PreflightReport } from "../core/preflight.js";
+import { buildPreflightReport, renderPreflight, type PreflightReport } from "../core/preflight.js";
 import { collectPreflightInput } from "../core/preflight-run.js";
-import { parsePolicyPreset, policyPresetHelp } from "../core/policy-preset.js";
+import { parsePolicyPreset } from "../core/policy-preset.js";
 import { preflightSarif } from "../core/preflight-sarif.js";
-import { detectTestCommand } from "../core/project.js";
+import { verifyProofArtifact, renderProofVerification } from "../core/proof-verify.js";
 import {
-  RECEIPT_VERSION,
-  buildReceipt,
-  gitSnapshot,
   receiptEvidence,
   receiptPath,
   readReceiptPublicKey,
   saveReceipt,
-  signReceipt,
-  type Receipt,
-  type ReceiptBody,
   type ReceiptTestRun,
 } from "../core/receipt.js";
-import { writeOutput } from "../core/io.js";
+import { SCHEMA_VERSION } from "../core/schema.js";
 import { VERSION } from "../version.js";
+import { buildEvidenceReceipt, runEvidenceTests } from "./evidence.js";
+import {
+  PREFLIGHT_HELP,
+  PREFLIGHT_OPTION_SPEC,
+  applyRatchetFromValues,
+  collectPreflightOptions,
+  maybeCheckInvariants,
+} from "./preflight-common.js";
 
 const PROOF_VERSION = 2;
 
 const OPTIONS: OptionSpec = withCommon({
-  preset: { type: "string" },
-  diff: { type: "string" },
-  stdin: { type: "boolean" },
-  staged: { type: "boolean" },
-  unstaged: { type: "boolean" },
-  base: { type: "string" },
-  "include-untracked": { type: "boolean" },
-  since: { type: "string" },
-  "max-delta": { type: "string" },
-  "fail-on-issue": { type: "string" },
-  "no-secret-scan": { type: "boolean" },
-  "no-sast": { type: "boolean" },
-  "no-authz": { type: "boolean" },
-  "no-deps": { type: "boolean" },
-  "no-tests": { type: "boolean" },
-  "include-tests": { type: "boolean" },
-  "no-slop": { type: "boolean" },
-  "no-honeypot": { type: "boolean" },
-  "no-injection": { type: "boolean" },
-  "injection-include": { type: "string", multiple: true },
-  "injection-exclude": { type: "string", multiple: true },
-  "injection-whole-repo": { type: "boolean" },
-  invariants: { type: "boolean" },
-  "fail-on-invariants": { type: "boolean" },
+  ...PREFLIGHT_OPTION_SPEC,
   command: { type: "string" },
   "no-run": { type: "boolean" },
   sign: { type: "boolean" },
@@ -67,10 +44,15 @@ const OPTIONS: OptionSpec = withCommon({
   "start-flight": { type: "boolean" },
   "no-flight": { type: "boolean" },
   "require-complete": { type: "boolean" },
+  verify: { type: "boolean" },
+  receipt: { type: "string" },
+  "public-key": { type: "string" },
+  "check-commit": { type: "boolean" },
 });
 
 const HELP = `Использование:
   oc-pilot prove [пути] [опции]
+  oc-pilot prove --verify [proof.json] [--receipt <file>] [--public-key <file>] [--check-commit]
 
 Одна команда — одно доказательство изменения. Запускает офлайн-preflight,
 прогон тестов (если команда найдена или задана), собирает квитанцию
@@ -81,28 +63,7 @@ const HELP = `Использование:
 пишет заметку и чекпоинт в журнал полёта.
 
 Опции:
-      --preset <name>       пресет политики preflight (флаги ниже переопределяют его):
-${policyPresetHelp()}
-      --base <ref>          сравнить с ref (git diff ref...HEAD)
-      --staged              проверить staged-изменения
-      --unstaged            проверить unstaged-изменения
-      --include-untracked   включить неотслеживаемые файлы
-      --diff <file>         готовый unified diff вместо git-состояния
-      --since <ref>         база для дельты slop (по умолчанию HEAD)
-      --max-delta <n>       допустимый рост Slop Index (по умолчанию 10)
-      --fail-on-issue <lvl> порог SAST, authz и зависимостей: high, medium или low (по умолчанию high)
-      --no-secret-scan      не проверять секреты
-      --no-sast             не запускать SAST
-      --no-authz            не проверять авторизацию маршрутов
-      --no-deps             не проверять зависимости
-      --no-tests            не искать ослабление тестов
-      --include-tests       сканировать тестовые файлы в SAST/authz
-      --no-slop             не считать дельту Slop Index
-      --no-honeypot         не проверять приманки honeypot
-      --no-injection        не проверять prompt-injection
-      --invariants          дополнительно проверить .oc-pilot/invariants.md моделью
-      --fail-on-invariants  считать нарушение инвариантов блокирующим
-      --command <cmd>       команда тестов (по умолчанию testCommand или автоопределение)
+${PREFLIGHT_HELP}      --command <cmd>       команда тестов (по умолчанию testCommand или автоопределение)
       --no-run              не запускать тесты
       --sign                подписать квитанцию Ed25519-ключом
       --key <file>          приватный ключ для --sign (или OC_PILOT_RECEIPT_KEY)
@@ -113,11 +74,15 @@ ${policyPresetHelp()}
       --flight-name <имя>   имя полёта для --start-flight (по умолчанию prove)
       --no-flight           не писать заметку и чекпоинт в журнал полёта
       --require-complete    вернуть код 3, если доказательство incomplete
+      --verify              офлайн проверить артефакт, квитанцию и вердикт (код 0 или 1)
+      --receipt <file>      квитанция для --verify (по умолчанию рядом с артефактом)
+      --public-key <file>   публичный ключ для --verify (или .oc-pilot/receipt.pub)
+      --check-commit        при --verify требовать совпадения коммита артефакта с HEAD
 ${COMMON_HELP}
 
 Коды возврата:
-  0  доказательство pass или incomplete (без --require-complete)
-  1  доказательство fail
+  0  доказательство pass или incomplete (без --require-complete); для --verify — проверка пройдена
+  1  доказательство fail; для --verify — проверка не пройдена
   2  ошибка аргументов или сохранения
   3  доказательство incomplete при --require-complete
 
@@ -125,9 +90,12 @@ ${COMMON_HELP}
   oc-pilot prove --staged
   oc-pilot prove --base main --command "npm test"
   oc-pilot prove --staged --sign --key receipt.key --json
-  oc-pilot prove --staged --start-flight`;
+  oc-pilot prove --staged --start-flight
+  oc-pilot prove --verify .git/oc-pilot/proof.json --json
+  oc-pilot preflight --update-baseline && oc-pilot preflight --baseline .oc-pilot/ratchet.json`;
 
 export interface ProofArtifact {
+  schemaVersion: number;
   version: number;
   tool: "oc-pilot";
   toolVersion: string;
@@ -145,43 +113,6 @@ export interface ProofArtifact {
   tests: ReceiptTestRun | null;
   receipt: { path: string; hash: string; signature: string | null };
   flight: { id: string; checkpoint: string; commit: string } | null;
-}
-
-function parseGate(raw: string | undefined): DepSeverity {
-  if (raw === undefined || raw.trim() === "") return "high";
-  const value = raw.trim().toLowerCase();
-  if (value === "high" || value === "medium" || value === "low") return value;
-  throw new PilotError(`Некорректный порог --fail-on-issue: ${raw}`, {
-    hint: "Допустимые значения: high, medium, low.",
-    exitCode: 2,
-  });
-}
-
-function optionalNumber(values: ArgsValues, key: string): number | undefined {
-  const raw = asString(values, key);
-  if (raw === undefined || raw.trim() === "") return undefined;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed)) {
-    throw new PilotError(`Некорректное значение --${key}: ${raw}`, {
-      hint: "Ожидается число.",
-      exitCode: 2,
-    });
-  }
-  return parsed;
-}
-
-function parsePathList(values: ArgsValues, option: "injection-include" | "injection-exclude"): string[] | undefined {
-  const raw = values[option];
-  if (raw === undefined) return undefined;
-  const valuesList = Array.isArray(raw) ? raw : [raw];
-  const paths = valuesList.flatMap((value) => {
-    if (typeof value !== "string") throw new PilotError(`Опция --${option} ожидает значение`, { exitCode: 2 });
-    return value.split(",").map((path) => path.trim()).filter(Boolean);
-  });
-  if (paths.length === 0) {
-    throw new PilotError(`Некорректное значение --${option}`, { hint: "Укажите путь или glob.", exitCode: 2 });
-  }
-  return [...new Set(paths)];
 }
 
 function writeArtifact(path: string, payload: ProofArtifact): string {
@@ -218,6 +149,40 @@ function renderProof(proof: ProofArtifact, artifactPath: string, receiptSaved: s
   return `${lines.join("\n")}\n`;
 }
 
+function runVerify(values: ArgsValues, ctx: ReturnType<typeof resolveContext>, positionals: string[]): number {
+  if (positionals.length > 1) {
+    throw new PilotError("prove --verify принимает один путь к артефакту", {
+      hint: "Использование: oc-pilot prove --verify [proof.json] [--receipt <file>].",
+      exitCode: 2,
+    });
+  }
+  const keyFile = asString(values, "public-key") ?? process.env.OC_PILOT_RECEIPT_PUBLIC_KEY;
+  let publicKeyPem: string | undefined;
+  if (keyFile) {
+    try {
+      publicKeyPem = readFileSync(resolve(ctx.cwd, keyFile), "utf8");
+    } catch {
+      throw new PilotError(`Не удалось прочитать публичный ключ: ${keyFile}`, {
+        hint: "Укажите --public-key <file> с Ed25519-ключом в PEM.",
+        exitCode: 2,
+      });
+    }
+  }
+  const verification = verifyProofArtifact({
+    cwd: ctx.cwd,
+    proofPath: positionals[0],
+    receiptPath: asString(values, "receipt"),
+    publicKeyPem,
+    checkCommit: asBoolean(values, "check-commit"),
+  });
+  const text = ctx.flags.json
+    ? `${JSON.stringify({ schemaVersion: SCHEMA_VERSION, ...verification }, null, 2)}\n`
+    : renderProofVerification(verification);
+  const wrote = writeOutput(text, ctx.flags.output);
+  if (wrote) log.success(`Отчёт сохранён: ${wrote}`);
+  return verification.ok ? 0 : 1;
+}
+
 export async function runProve(argv: string[]): Promise<number> {
   const { values, positionals } = parseCommandArgs(argv, OPTIONS);
   if (asBoolean(values, "help")) {
@@ -226,118 +191,17 @@ export async function runProve(argv: string[]): Promise<number> {
   }
 
   const ctx = resolveContext(values);
+  if (asBoolean(values, "verify")) return runVerify(values, ctx, positionals);
+
   const presetRaw = asString(values, "preset");
   const preset = presetRaw === undefined ? undefined : parsePolicyPreset(presetRaw);
-  const disabled = new Set<PreflightCheckId>(preset?.disabled ?? []);
-  if (asBoolean(values, "no-secret-scan")) disabled.add("secrets");
-  if (asBoolean(values, "no-sast")) disabled.add("sast");
-  if (asBoolean(values, "no-authz")) disabled.add("authz");
-  if (asBoolean(values, "no-deps")) disabled.add("deps");
-  if (asBoolean(values, "no-tests")) disabled.add("tests");
-  if (asBoolean(values, "no-slop")) disabled.add("slop");
-  if (asBoolean(values, "no-honeypot")) disabled.add("honeypot");
-  if (asBoolean(values, "no-injection")) disabled.add("injection");
-
   const data = await loadDiff(values, ctx, positionals, { optionalGit: true });
-  const gate = parseGate(asString(values, "fail-on-issue") ?? preset?.gate);
-  const input = collectPreflightInput(ctx.cwd, data, {
-    disabled: [...disabled],
-    depsGate: gate,
-    sastGate: gate,
-    authzGate: gate === "high" ? "high" : "medium",
-    maxSlopDelta: optionalNumber(values, "max-delta") ?? preset?.maxSlopDelta,
-    since: asString(values, "since"),
-    includeTests: asBoolean(values, "include-tests") || (preset?.includeTests ?? false),
-    injectionWholeRepo: asBoolean(values, "injection-whole-repo") || ctx.config.preflightInjectionWholeRepo,
-    injectionInclude: [
-      ...(ctx.config.preflightInjectionInclude ?? []),
-      ...(parsePathList(values, "injection-include") ?? []),
-    ],
-    injectionExclude: [
-      ...(ctx.config.preflightInjectionExclude ?? []),
-      ...(parsePathList(values, "injection-exclude") ?? []),
-    ],
-  });
+  const gathered = collectPreflightInput(ctx.cwd, data, collectPreflightOptions(ctx, values, preset));
+  const input = applyRatchetFromValues(ctx, values, gathered);
   const report = buildPreflightReport(input);
-
-  const invariants = asBoolean(values, "invariants")
-    ? await checkInvariants(
-        ctx.cwd,
-        ctx,
-        {
-          diff: data.diff,
-          payloadDiff: data.payloadDiff,
-          changedFiles: data.changedFiles,
-          findings: data.findings,
-          source: describeDiffSource(data.source),
-        },
-        { strict: asBoolean(values, "fail-on-invariants") },
-      )
-    : undefined;
-
-  let tests: ReceiptTestRun | null = null;
-  if (!asBoolean(values, "no-run")) {
-    const testCommand =
-      asString(values, "command") ?? ctx.config.testCommand ?? detectTestCommand(ctx.cwd)?.command;
-    if (!testCommand) {
-      log.warn("Команда тестов не найдена — доказательство будет без прогона тестов.");
-    } else {
-      log.detail(`Запуск тестов: ${testCommand}`);
-      const result = await runShellCommand(testCommand, ctx.cwd, {
-        timeoutMs: ctx.config.timeoutSeconds * 1000,
-        verbose: ctx.flags.verbose,
-        maxBufferChars: Math.max(200_000, ctx.config.maxOutputChars * 5),
-      });
-      tests = {
-        command: testCommand,
-        exitCode: result.exitCode,
-        timedOut: result.timedOut,
-        durationMs: result.durationMs,
-        passed: result.exitCode === 0,
-        outputTail: result.output.slice(-2_000),
-      };
-    }
-  }
-
-  const snapshot = gitSnapshot(ctx.cwd);
-  const body: ReceiptBody = {
-    version: RECEIPT_VERSION,
-    tool: "oc-pilot",
-    toolVersion: VERSION,
-    createdAt: new Date().toISOString(),
-    commit: snapshot.commit,
-    branch: snapshot.branch,
-    dirty: snapshot.dirty,
-    worktreeHash: snapshot.worktreeHash,
-    diff: data.stats,
-    files: data.changedFiles,
-    tests,
-    preflight: report,
-  };
-
-  const sign = asBoolean(values, "sign");
-  const signKey = asString(values, "key") ?? process.env.OC_PILOT_RECEIPT_KEY;
-  let receipt: Receipt;
-  if (sign) {
-    if (!signKey) {
-      throw new PilotError("Для --sign нужен приватный ключ", {
-        hint: "Укажите --key <file> или переменную OC_PILOT_RECEIPT_KEY. Создайте пару: oc-pilot receipt --keygen <file>.",
-        exitCode: 2,
-      });
-    }
-    let privateKey: string;
-    try {
-      privateKey = readFileSync(resolve(ctx.cwd, signKey), "utf8");
-    } catch {
-      throw new PilotError(`Не удалось прочитать приватный ключ: ${signKey}`, {
-        hint: "Укажите путь к Ed25519-ключу в PEM (PKCS#8).",
-        exitCode: 2,
-      });
-    }
-    receipt = signReceipt(body, privateKey);
-  } else {
-    receipt = buildReceipt(body);
-  }
+  const invariants = await maybeCheckInvariants(values, ctx, data);
+  const tests = await runEvidenceTests(values, ctx, "доказательство");
+  const { receipt, snapshot } = buildEvidenceReceipt(values, ctx, data, report, tests);
 
   const receiptTarget = asString(values, "receipt-out") ?? receiptPath(ctx.cwd) ?? join(ctx.cwd, ".oc-pilot", "receipt.json");
   const receiptSaved = saveReceipt(ctx.cwd, receipt, receiptTarget);
@@ -367,6 +231,7 @@ export async function runProve(argv: string[]): Promise<number> {
   }
 
   const proof: ProofArtifact = {
+    schemaVersion: SCHEMA_VERSION,
     version: PROOF_VERSION,
     tool: "oc-pilot",
     toolVersion: VERSION,

@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MyNameIsNikki/oc-pilot/main/schemas/prove.schema.json",
+  "title": "oc-pilot proof artifact",
+  "description": "Proof artifact written by `oc-pilot prove` (.git/oc-pilot/proof.json) and printed by `oc-pilot prove --json`. schemaVersion changes only on breaking changes; version is the artifact format version.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "version",
+    "tool",
+    "toolVersion",
+    "createdAt",
+    "decision",
+    "evidenceStatus",
+    "evidenceReasons",
+    "commit",
+    "branch",
+    "dirty",
+    "diff",
+    "preflight",
+    "tests",
+    "receipt",
+    "flight"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "version": { "const": 2 },
+    "tool": { "const": "oc-pilot" },
+    "toolVersion": { "type": "string" },
+    "createdAt": { "type": "string" },
+    "decision": { "enum": ["pass", "fail", "incomplete"] },
+    "evidenceStatus": { "enum": ["complete", "incomplete", "failed"] },
+    "evidenceReasons": { "type": "array", "items": { "type": "string" } },
+    "commit": { "type": ["string", "null"] },
+    "branch": { "type": ["string", "null"] },
+    "dirty": { "type": "boolean" },
+    "diff": {
+      "type": "object",
+      "required": ["source", "files", "additions", "deletions"],
+      "properties": {
+        "source": { "type": "string" },
+        "files": { "type": "integer", "minimum": 0 },
+        "additions": { "type": "integer", "minimum": 0 },
+        "deletions": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "preflight": {
+      "type": "object",
+      "required": ["status", "checks", "diff"],
+      "properties": {
+        "status": { "enum": ["pass", "fail"] }
+      },
+      "additionalProperties": true
+    },
+    "invariants": {},
+    "tests": {
+      "type": ["object", "null"],
+      "required": ["command", "exitCode", "timedOut", "durationMs", "passed", "outputTail"],
+      "properties": {
+        "command": { "type": "string" },
+        "exitCode": { "type": ["integer", "null"] },
+        "timedOut": { "type": "boolean" },
+        "durationMs": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "outputTail": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "receipt": {
+      "type": "object",
+      "required": ["path", "hash", "signature"],
+      "properties": {
+        "path": { "type": "string" },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "signature": { "type": ["string", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "flight": {
+      "type": ["object", "null"],
+      "required": ["id", "checkpoint", "commit"],
+      "properties": {
+        "id": { "type": "string" },
+        "checkpoint": { "type": "string" },
+        "commit": { "type": "string" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

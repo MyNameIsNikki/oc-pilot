@@ -1,6 +1,6 @@
 {
   "name": "oc-pilot",
-  "version": "0.199.0",
+  "version": "0.200.0",
   "mcpName": "io.github.MyNameIsNikki/oc-pilot",
   "description": "Local CLI and read-only MCP for AI-generated changes and fix verification",
   "type": "module",
@@ -26,6 +26,7 @@
     "docs",
     "skills",
     "assets",
+    "schemas",
     "server.json",
     "glama.json",
     "action.yml",

@@ -8,6 +8,7 @@ import { loadLastReview, matchFindings, parseTarget } from "../core/last-review.
 import { log } from "../core/log.js";
 import { COMMON_HELP, parseCommandArgs, resolveContext, withCommon } from "../core/options.js";
 import { asString } from "../core/parse.js";
+import { SCHEMA_VERSION } from "../core/schema.js";
 import { scanText } from "../core/secrets.js";
 
 const OPTIONS = withCommon({});
@@ -87,6 +88,7 @@ export async function runExplain(argv: string[]): Promise<number> {
 
   if (ctx.flags.json) {
     const payload = {
+      schemaVersion: SCHEMA_VERSION,
       createdAt: review.createdAt,
       recipe: review.recipe,
       model: review.model ?? null,
