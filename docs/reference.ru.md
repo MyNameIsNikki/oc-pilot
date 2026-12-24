@@ -457,7 +457,7 @@ oc-pilot receipt --verify --public-key receipt.key.pub
 
 ### `prove`
 
-Одна команда — одно доказательство. Запускает офлайн-preflight, прогоняет команду тестов (из `--command`, `testCommand` в конфиге или автоопределения; отключается через `--no-run`), собирает и при необходимости подписывает квитанцию и пишет артефакт `.git/oc-pilot/proof.json` (путь меняется через `-o`). Если в репозитории активен полёт Flight Recorder, добавляет заметку `prove` и чекпоинт `prove-pass-*` или `prove-fail-*`; `--start-flight` начинает сессию, если её нет, а `--no-flight` отключает запись в журнал.
+Одна команда — одно доказательство. Запускает офлайн-preflight, прогоняет команду тестов (из `--command`, `testCommand` в конфиге или автоопределения; отключается через `--no-run`), собирает и при необходимости подписывает квитанцию и пишет артефакт `.git/oc-pilot/proof.json` (путь меняется через `-o`). Если в репозитории активен полёт Flight Recorder, добавляет заметку `prove` и чекпоинт `prove-pass-*`, `prove-fail-*` или `prove-incomplete-*`; `--start-flight` начинает сессию, если её нет, а `--no-flight` отключает запись в журнал.
 
 ```bash
 oc-pilot prove --staged
@@ -466,7 +466,7 @@ oc-pilot prove --staged --sign --key receipt.key --json
 oc-pilot prove --staged --start-flight --flight-name "fix auth"
 ```
 
-Артефакт содержит `{version, tool, toolVersion, createdAt, decision, commit, branch, dirty, diff, preflight, invariants?, tests, receipt: {path, hash, signature}, flight: {id, checkpoint, commit} | null}`. Код возврата 0 для `pass`, 1 для `fail`, 2 для ошибки аргументов или сохранения. `--format sarif` печатает находки preflight в SARIF 2.1.0 и всё равно записывает артефакт. Принимаются все флаги preflight.
+Артефакт содержит `{version, tool, toolVersion, createdAt, decision, evidenceStatus, evidenceReasons, commit, branch, dirty, diff, preflight, invariants?, tests, receipt: {path, hash, signature}, flight: {id, checkpoint, commit} | null}` (версия артефакта 2). `decision` — `pass`, `fail` или `incomplete`: вердикт `incomplete` выставляется, если ни одна проверка не упала, но обязательная проверка preflight была пропущена или тесты не запускались — по тем же правилам, что и `evidenceStatus` квитанции (`evidenceReasons`). Код возврата 0 для `pass` и для `incomplete` без `--require-complete`, 1 для `fail`, 2 для ошибки аргументов или сохранения и 3 для `incomplete` с `--require-complete`. `--format sarif` печатает находки preflight в SARIF 2.1.0 и всё равно записывает артефакт. Принимаются все флаги preflight.
 
 ### `ready`
 

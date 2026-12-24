@@ -26,6 +26,9 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: node dist/cli.js lab apoptosis check
+      - name: Offline evaluation smoke harness
+        if: matrix.node == 24
+        run: npm run eval
 
       # Coverage is informational: `node --test --experimental-test-coverage`
       # prints the table without enforcing a threshold, so a slow or noisy

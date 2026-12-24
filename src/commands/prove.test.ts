@@ -21,21 +21,54 @@ function gitRepo(t: { after: (fn: () => void) => void }, prefix: string): string
 
 test("prove writes a passing proof artifact and receipt for a benign staged change", (t) => {
   const cwd = gitRepo(t, "oc-pilot-prove-pass-");
+  writeFileSync(join(cwd, "package.json"), '{"name":"fixture","version":"1.0.0"}\n');
+  writeFileSync(join(cwd, "package-lock.json"), JSON.stringify({ name: "fixture", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": { name: "fixture", version: "1.0.0" } } }) + "\n");
+  execFileSync("git", ["add", "--", "package.json", "package-lock.json"], { cwd, stdio: "pipe" });
+  const deploy = runCli(["honeypot", "deploy"], cwd);
+  assert.equal(deploy.status, 0, deploy.stdout + deploy.stderr);
+  writeFileSync(join(cwd, "value.ts"), "export const value = 1;\n");
+  execFileSync("git", ["add", "--", "value.ts"], { cwd, stdio: "pipe" });
+
+  const result = runCli(["prove", "--staged", "--command", "node --version", "--require-complete", "--no-flight", "--json"], cwd);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const proof = JSON.parse(result.stdout) as ProofArtifact;
+  assert.equal(proof.version, 2);
+  assert.equal(proof.decision, "pass");
+  assert.equal(proof.evidenceStatus, "complete");
+  assert.deepEqual(proof.evidenceReasons, []);
+  assert.equal(proof.preflight.status, "pass");
+  assert.equal(proof.tests?.passed, true);
+  assert.match(proof.receipt.hash, /^[0-9a-f]{64}$/);
+
+  const artifact = JSON.parse(readFileSync(join(cwd, ".git", "oc-pilot", "proof.json"), "utf8")) as ProofArtifact;
+  assert.equal(artifact.decision, "pass");
+  assert.ok(existsSync(join(cwd, ".git", "oc-pilot", "receipt.json")));
+});
+
+test("prove records incomplete evidence when checks are skipped and tests do not run", (t) => {
+  const cwd = gitRepo(t, "oc-pilot-prove-incomplete-");
   writeFileSync(join(cwd, "value.ts"), "export const value = 1;\n");
   execFileSync("git", ["add", "--", "value.ts"], { cwd, stdio: "pipe" });
 
   const result = runCli(["prove", "--staged", "--no-slop", "--no-run", "--json"], cwd);
   assert.equal(result.status, 0, result.stderr);
   const proof = JSON.parse(result.stdout) as ProofArtifact;
-  assert.equal(proof.version, 1);
-  assert.equal(proof.decision, "pass");
+  assert.equal(proof.version, 2);
+  assert.equal(proof.decision, "incomplete");
+  assert.equal(proof.evidenceStatus, "incomplete");
+  assert.ok(proof.evidenceReasons.includes("tests_not_run"));
+  assert.ok(proof.evidenceReasons.includes("preflight_skipped:slop"));
   assert.equal(proof.preflight.status, "pass");
   assert.equal(proof.tests, null);
   assert.match(proof.receipt.hash, /^[0-9a-f]{64}$/);
 
   const artifact = JSON.parse(readFileSync(join(cwd, ".git", "oc-pilot", "proof.json"), "utf8")) as ProofArtifact;
-  assert.equal(artifact.decision, "pass");
+  assert.equal(artifact.decision, "incomplete");
   assert.ok(existsSync(join(cwd, ".git", "oc-pilot", "receipt.json")));
+
+  const strict = runCli(["prove", "--staged", "--no-slop", "--no-run", "--require-complete", "--no-flight", "--json"], cwd);
+  assert.equal(strict.status, 3, strict.stderr);
+  assert.equal((JSON.parse(strict.stdout) as ProofArtifact).decision, "incomplete");
 });
 
 test("prove fails on a weakened test and records the failure in the artifact", (t) => {
@@ -63,10 +96,10 @@ test("prove signs the receipt and records a flight checkpoint when asked", (t) =
   ], cwd);
   assert.equal(result.status, 0, result.stderr);
   const proof = JSON.parse(result.stdout) as ProofArtifact;
-  assert.equal(proof.decision, "pass");
+  assert.equal(proof.decision, "incomplete");
   assert.ok(proof.receipt.signature, "receipt should be signed");
   assert.ok(proof.flight, "flight checkpoint should be recorded");
-  assert.match(proof.flight.checkpoint, /^prove-pass-/);
+  assert.match(proof.flight.checkpoint, /^prove-incomplete-/);
 
   const verify = runCli(["receipt", "--verify", "--public-key", `${key}.pub`, "--json"], cwd);
   assert.equal(verify.status, 0, verify.stdout + verify.stderr);
@@ -82,6 +115,7 @@ test("prove --preset legacy disables slop and honeypot checks", (t) => {
   assert.equal(status.slop, "skip");
   assert.equal(status.honeypot, "skip");
   assert.equal(status.secrets, "pass");
+  assert.equal(proof.decision, "incomplete");
 });
 
 test("prove --no-flight leaves the flight journal untouched", (t) => {

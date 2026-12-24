@@ -446,7 +446,7 @@ A receipt carries `{version, tool, toolVersion, createdAt, commit, branch, dirty
 
 ### `prove`
 
-One command that produces one proof artifact. It runs the offline preflight, runs the test command (from `--command`, `testCommand` in config, or auto-detection; skip with `--no-run`), builds and optionally signs a receipt, and writes `.git/oc-pilot/proof.json` (override with `-o`). If a Flight Recorder session is active, it adds a `prove` note and a `prove-pass-*` / `prove-fail-*` checkpoint; `--start-flight` starts a session when none is active and `--no-flight` disables journal writes.
+One command that produces one proof artifact. It runs the offline preflight, runs the test command (from `--command`, `testCommand` in config, or auto-detection; skip with `--no-run`), builds and optionally signs a receipt, and writes `.git/oc-pilot/proof.json` (override with `-o`). If a Flight Recorder session is active, it adds a `prove` note and a `prove-pass-*` / `prove-fail-*` / `prove-incomplete-*` checkpoint; `--start-flight` starts a session when none is active and `--no-flight` disables journal writes.
 
 ```bash
 oc-pilot prove --staged
@@ -455,7 +455,7 @@ oc-pilot prove --staged --sign --key receipt.key --json
 oc-pilot prove --staged --start-flight --flight-name "fix auth"
 ```
 
-The artifact is `{version, tool, toolVersion, createdAt, decision, commit, branch, dirty, diff, preflight, invariants?, tests, receipt: {path, hash, signature}, flight: {id, checkpoint, commit} | null}`. Exit code is 0 for `pass`, 1 for `fail` and 2 for usage or save errors. `--format sarif` prints preflight findings in SARIF 2.1.0 while still writing the artifact. All preflight flags are accepted.
+The artifact is `{version, tool, toolVersion, createdAt, decision, evidenceStatus, evidenceReasons, commit, branch, dirty, diff, preflight, invariants?, tests, receipt: {path, hash, signature}, flight: {id, checkpoint, commit} | null}` (artifact version 2). `decision` is `pass`, `fail` or `incomplete`: it is `incomplete` when no check failed but a required preflight check was skipped or tests did not run, using the same rules as receipt evidence (`evidenceStatus`, `evidenceReasons`). Exit code is 0 for `pass` and for `incomplete` without `--require-complete`, 1 for `fail`, 2 for usage or save errors and 3 for `incomplete` with `--require-complete`. `--format sarif` prints preflight findings in SARIF 2.1.0 while still writing the artifact. All preflight flags are accepted.
 
 ### `ready`
 

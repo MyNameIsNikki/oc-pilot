@@ -85,6 +85,18 @@ runs:
         if [ -n "${INPUT_ARGS}" ]; then
           # word splitting is intentional: args is a command-line fragment
           read -r -a args <<< "${INPUT_ARGS}"
+        elif [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] && [ -n "${GITHUB_BASE_REF:-}" ]; then
+          # A clean pull_request checkout has no local diff. Compare against the base branch
+          # instead of silently passing an empty diff; full history makes the merge-base work.
+          case "${INPUT_COMMAND}" in
+            preflight|prove|scan|review)
+              if [ -f "$(git rev-parse --git-dir)/shallow" ]; then
+                git fetch --no-tags --unshallow origin >/dev/null 2>&1 || true
+              fi
+              git fetch --no-tags origin "+refs/heads/${GITHUB_BASE_REF}:refs/remotes/origin/${GITHUB_BASE_REF}" >/dev/null 2>&1 || true
+              args+=(--base "origin/${GITHUB_BASE_REF}")
+              ;;
+          esac
         fi
         if [ "${INPUT_ANNOTATIONS}" = "true" ] && [ "${INPUT_COMMAND}" = "review" ]; then
           args+=(--github)

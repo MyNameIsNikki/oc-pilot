@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.199.0
+
+- `prove` now reports an honest `incomplete` decision (with `evidenceStatus` and `evidenceReasons`, artifact version 2) when no check failed but a required preflight check was skipped or tests did not run; `--require-complete` makes `incomplete` exit with code 3.
+- The GitHub Action defaults `scan`, `preflight`, `prove` and `review` on pull request events to `--base origin/<base-ref>` when `args` is empty, so a clean PR checkout no longer passes on an empty local diff; the action fetches the base branch itself.
+- CI runs the offline evaluation smoke harness (`npm run eval`) on Node 24.
+- Documented the copy-paste action setup with `sarif` and `pr-comment` in `docs/integrations.md`.
+
 ## 0.198.0
 
 - Add policy presets `--preset strict|startup|legacy|ci-fast` for `preflight`, `receipt` and `prove`; explicit flags override the preset.

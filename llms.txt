@@ -30,11 +30,11 @@ oc-pilot receipt --staged
 oc-pilot flight prove --claim "the regression is fixed" -- node --test test/regression.test.mjs
 ```
 
-`oc-pilot prove --staged` runs preflight, the test command, builds a receipt and writes `.git/oc-pilot/proof.json` with a single `pass` or `fail` decision. `--sign --key receipt.key` signs the receipt; `--start-flight` records a checkpoint in the Flight Recorder.
+`oc-pilot prove --staged` runs preflight, the test command, builds a receipt and writes `.git/oc-pilot/proof.json` with a `pass`, `fail` or `incomplete` decision (`incomplete` means a required check was skipped or tests were not run; `--require-complete` exits 3 on it). `--sign --key receipt.key` signs the receipt; `--start-flight` records a checkpoint in the Flight Recorder.
 
 ## GitHub Action
 
-`action.yml` runs any command (`scan`, `preflight`, `prove`, `review`, ...) on pull requests. Set `pr-comment: "true"` to post the verdict as a PR comment (needs `permissions: pull-requests: write`) and `sarif: "true"` with `command: preflight` to emit a SARIF file for `github/codeql-action/upload-sarif` via the `sarif-file` output.
+`action.yml` runs any command (`scan`, `preflight`, `prove`, `review`, ...) on pull requests. With empty `args`, pull requests default to `--base origin/<base-ref>` so the action checks the PR diff instead of an empty local diff. Set `pr-comment: "true"` to post the verdict as a PR comment (needs `permissions: pull-requests: write`) and `sarif: "true"` with `command: preflight` to emit a SARIF file for `github/codeql-action/upload-sarif` via the `sarif-file` output.
 
 Useful alternatives:
 

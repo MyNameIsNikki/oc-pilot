@@ -19,6 +19,7 @@ import {
   RECEIPT_VERSION,
   buildReceipt,
   gitSnapshot,
+  receiptEvidence,
   receiptPath,
   readReceiptPublicKey,
   saveReceipt,
@@ -30,7 +31,7 @@ import {
 import { writeOutput } from "../core/io.js";
 import { VERSION } from "../version.js";
 
-const PROOF_VERSION = 1;
+const PROOF_VERSION = 2;
 
 const OPTIONS: OptionSpec = withCommon({
   preset: { type: "string" },
@@ -65,6 +66,7 @@ const OPTIONS: OptionSpec = withCommon({
   "flight-name": { type: "string" },
   "start-flight": { type: "boolean" },
   "no-flight": { type: "boolean" },
+  "require-complete": { type: "boolean" },
 });
 
 const HELP = `Использование:
@@ -72,7 +74,9 @@ const HELP = `Использование:
 
 Одна команда — одно доказательство изменения. Запускает офлайн-preflight,
 прогон тестов (если команда найдена или задана), собирает квитанцию
-и записывает артефакт .git/oc-pilot/proof.json с вердиктом pass или fail.
+и записывает артефакт .git/oc-pilot/proof.json с вердиктом pass, fail или incomplete.
+Вердикт incomplete означает, что часть проверок пропущена или тесты не запускались;
+флаг --require-complete делает такой вердикт блокирующим (код 3).
 Если в репозитории активен полёт (oc-pilot flight start), дополнительно
 пишет заметку и чекпоинт в журнал полёта.
 
@@ -108,12 +112,14 @@ ${policyPresetHelp()}
       --start-flight        начать полёт, если его нет
       --flight-name <имя>   имя полёта для --start-flight (по умолчанию prove)
       --no-flight           не писать заметку и чекпоинт в журнал полёта
+      --require-complete    вернуть код 3, если доказательство incomplete
 ${COMMON_HELP}
 
 Коды возврата:
-  0  доказательство pass
+  0  доказательство pass или incomplete (без --require-complete)
   1  доказательство fail
   2  ошибка аргументов или сохранения
+  3  доказательство incomplete при --require-complete
 
 Примеры:
   oc-pilot prove --staged
@@ -126,7 +132,10 @@ export interface ProofArtifact {
   tool: "oc-pilot";
   toolVersion: string;
   createdAt: string;
-  decision: "pass" | "fail";
+  decision: "pass" | "fail" | "incomplete";
+  /** Completeness of the recorded evidence (same rules as receipt evidence). */
+  evidenceStatus: "complete" | "incomplete" | "failed";
+  evidenceReasons: string[];
   commit: string | null;
   branch: string | null;
   dirty: boolean;
@@ -203,6 +212,7 @@ function renderProof(proof: ProofArtifact, artifactPath: string, receiptSaved: s
     `  тесты: ${proof.tests === null ? "не запускались" : `${proof.tests.passed ? "pass" : "fail"} — ${proof.tests.command}`}`,
     `  квитанция: ${receiptSaved} (${proof.receipt.hash.slice(0, 12)}${proof.receipt.signature ? ", подписана" : ""})`,
     `  полёт: ${proof.flight ? `${proof.flight.id}, чекпоинт ${proof.flight.checkpoint}` : "не записан"}`,
+    ...(proof.decision !== "pass" && proof.evidenceReasons.length > 0 ? [`  причины: ${proof.evidenceReasons.join(", ")}`] : []),
     `  артефакт: ${artifactPath}`,
   ];
   return `${lines.join("\n")}\n`;
@@ -332,8 +342,9 @@ export async function runProve(argv: string[]): Promise<number> {
   const receiptTarget = asString(values, "receipt-out") ?? receiptPath(ctx.cwd) ?? join(ctx.cwd, ".oc-pilot", "receipt.json");
   const receiptSaved = saveReceipt(ctx.cwd, receipt, receiptTarget);
 
+  const evidence = receiptEvidence(receipt);
   const failed = tests?.passed === false || report.status === "fail" || invariants?.exitCode === 3;
-  const decision: ProofArtifact["decision"] = failed ? "fail" : "pass";
+  const decision: ProofArtifact["decision"] = failed ? "fail" : evidence.status === "complete" ? "pass" : "incomplete";
 
   let flight: ProofArtifact["flight"] = null;
   if (!asBoolean(values, "no-flight")) {
@@ -361,6 +372,8 @@ export async function runProve(argv: string[]): Promise<number> {
     toolVersion: VERSION,
     createdAt: new Date().toISOString(),
     decision,
+    evidenceStatus: evidence.status,
+    evidenceReasons: evidence.reasons,
     commit: snapshot.commit,
     branch: snapshot.branch,
     dirty: snapshot.dirty,
@@ -387,5 +400,7 @@ export async function runProve(argv: string[]): Promise<number> {
     log.detail("Публичный ключ квитанции найден: подпишите доказательство через --sign --key <file>.");
   }
 
-  return failed ? 1 : 0;
+  if (decision === "fail") return 1;
+  if (decision === "incomplete" && asBoolean(values, "require-complete")) return 3;
+  return 0;
 }

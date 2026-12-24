@@ -250,7 +250,7 @@ npx -y oc-pilot@latest receipt --staged
 npx -y oc-pilot@latest receipt --verify
 ```
 
-`oc-pilot prove` объединяет preflight, прогон тестов и квитанцию в одну команду и пишет `.git/oc-pilot/proof.json` с вердиктом `pass` или `fail`. `--sign --key receipt.key` подписывает квитанцию, `--start-flight` записывает чекпоинт в Flight Recorder. GitHub Action умеет публиковать тот же результат комментарием в PR (`pr-comment: "true"`) и отдавать SARIF (`sarif: "true"` при `command: preflight`).
+`oc-pilot prove` объединяет preflight, прогон тестов и квитанцию в одну команду и пишет `.git/oc-pilot/proof.json` с вердиктом `pass`, `fail` или `incomplete` (`incomplete` — обязательная проверка пропущена или тесты не запускались; `--require-complete` возвращает код 3). `--sign --key receipt.key` подписывает квитанцию, `--start-flight` записывает чекпоинт в Flight Recorder. GitHub Action умеет публиковать тот же результат комментарием в PR (`pr-comment: "true"`) и отдавать SARIF (`sarif: "true"` при `command: preflight`).
 
 ```sh
 npx -y oc-pilot@latest prove --staged
