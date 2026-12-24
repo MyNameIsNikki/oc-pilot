@@ -26,7 +26,7 @@ oc-pilot is an offline CLI for reviewing, testing and shipping code changes. It 
 1. Bump the version in `package.json`, `src/version.ts` and both `package-lock.json` version fields.
 2. Add a `CHANGELOG.md` section and sweep the pinned version in `README.md`, `README.ru.md`, `docs/integrations.md` and the skill files.
 3. Run `npm run check`, `npm run build`, the full `npm test`, and preflight.
-4. Commit, tag, push `main` and the tag, then verify the GitHub release and the npm package with a fresh install.
+4. Commit, tag, push `main` and the tag, then verify the GitHub release, the npm package with a fresh install, and the MCP Registry entry (`MCP Registry` workflow).
 
 ## Rules
 

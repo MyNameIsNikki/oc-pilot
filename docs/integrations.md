@@ -16,7 +16,8 @@ provider configured for the selected engine.
 The official MCP Registry entry is `io.github.MyNameIsNikki/oc-pilot`. Install
 the npm package with `npx -y oc-pilot@0.199.0 mcp --read-only` or use the
 client-specific setup instructions below. Registry metadata is published from
-the repository's `server.json`.
+the repository's `server.json` by the `MCP Registry` workflow on every version
+tag; dispatch that workflow manually to backfill a release.
 
 ## Requirements
 
