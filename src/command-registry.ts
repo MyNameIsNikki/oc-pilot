@@ -70,6 +70,7 @@ const COMMANDS: Readonly<Record<string, CommandLoader>> = {
   echo: () => import("./commands/echo.js").then((m) => m.runEcho),
   invariants: () => import("./commands/invariants.js").then((m) => m.runInvariants),
   preflight: () => import("./commands/preflight.js").then((m) => m.runPreflight),
+  ratchet: () => import("./commands/ratchet.js").then((m) => m.runRatchet),
   receipt: () => import("./commands/receipt.js").then((m) => m.runReceipt),
   prove: () => import("./commands/prove.js").then((m) => m.runProve),
   ready: () => import("./commands/ready.js").then((m) => m.runReady),

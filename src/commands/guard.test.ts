@@ -40,7 +40,7 @@ test("guard --json publishes a stable per-call coverage manifest", () => {
   assert.match(manifest.digest, /^sha256:[0-9a-f]{64}$/);
 
   const names = manifest.tools.map((tool) => tool.tool);
-  assert.equal(names.length, 99);
+  assert.equal(names.length, 100);
   assert.deepEqual(names, [...names].sort());
   assert.equal(new Set(names).size, names.length);
 
@@ -70,7 +70,7 @@ test("guard --json publishes a stable per-call coverage manifest", () => {
 test("guard --check reports that declarations match the enforced gates", () => {
   const result = runCli(["guard", "--check"]);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stderr, /99/);
+  assert.match(result.stderr, /100/);
 });
 
 test("guard prints a human summary with the digest", () => {
@@ -142,7 +142,7 @@ test("guard --save pins the manifest and --check catches a stale pin", () => {
     const pinnedManifest = JSON.parse(readFileSync(pinPath, "utf8")) as Manifest;
     assert.equal(pinnedManifest.server, "oc-pilot");
     assert.match(pinnedManifest.digest, /^sha256:[0-9a-f]{64}$/);
-    assert.equal(pinnedManifest.tools.length, 99);
+    assert.equal(pinnedManifest.tools.length, 100);
 
     const checked = runCli(["guard", "--check", "--json"], dir);
     assert.equal(checked.status, 0, checked.stderr);

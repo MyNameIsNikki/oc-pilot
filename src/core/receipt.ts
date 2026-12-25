@@ -3,14 +3,15 @@ import {
   createPrivateKey,
   createPublicKey,
   generateKeyPairSync,
-  randomUUID,
   sign,
   verify,
 } from "node:crypto";
-import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, readlinkSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import type { DiffStats } from "../types.js";
+import { writeJsonAtomically } from "./atomic-json.js";
 import { PilotError } from "./errors.js";
+import { t } from "./i18n.js";
 import { getRepoRoot, isGitRepo, runGit } from "./git.js";
 import type { PreflightReport } from "./preflight.js";
 
@@ -156,8 +157,11 @@ export function signReceipt(body: ReceiptBody, privateKeyPem: string): Receipt {
   try {
     signature = sign(null, Buffer.from(receipt.hash, "utf8"), createPrivateKey(privateKeyPem)).toString("base64");
   } catch {
-    throw new PilotError("Не удалось подписать квитанцию: некорректный приватный ключ", {
-      hint: "Ожидается Ed25519-ключ в PEM (PKCS#8). Создайте пару: oc-pilot receipt --keygen <file>.",
+    throw new PilotError(t("Не удалось подписать квитанцию: некорректный приватный ключ", "Could not sign the receipt: invalid private key"), {
+      hint: t(
+        "Ожидается Ed25519-ключ в PEM (PKCS#8). Создайте пару: oc-pilot receipt --keygen <file>.",
+        "Expected an Ed25519 key in PEM (PKCS#8). Create a pair: oc-pilot receipt --keygen <file>.",
+      ),
       exitCode: 2,
     });
   }
@@ -276,27 +280,25 @@ export function receiptPath(cwd: string): string | undefined {
 export function saveReceipt(cwd: string, receipt: Receipt, outputPath?: string): string {
   const target = outputPath ?? receiptPath(cwd);
   if (!target) {
-    throw new PilotError("Вне git-репозитория квитанцию можно сохранить только через --out", {
-      hint: "Укажите --out <file> или запустите команду в git-репозитории.",
+    throw new PilotError(t(
+      "Вне git-репозитория квитанцию можно сохранить только через --out",
+      "Outside a git repository a receipt can only be saved with --out",
+    ), {
+      hint: t("Укажите --out <file> или запустите команду в git-репозитории.", "Pass --out <file> or run the command inside a git repository."),
       exitCode: 2,
     });
   }
   const resolved = isAbsolute(target) ? target : join(cwd, target);
-  mkdirSync(dirname(resolved), { recursive: true });
-  const temporary = `${resolved}.${randomUUID()}.tmp`;
-  try {
-    const existing = lstatSync(resolved, { throwIfNoEntry: false });
-    if (existing?.isSymbolicLink()) throw new Error("Receipt destination must not be a symbolic link");
-    writeFileSync(temporary, `${JSON.stringify(receipt, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
-    renameSync(temporary, resolved);
-  } catch (error) {
-    try { unlinkSync(temporary); } catch { /* best effort cleanup */ }
-    throw new PilotError("Не удалось атомарно сохранить квитанцию", {
-      hint: error instanceof Error ? error.message : "Проверьте путь и права на запись.",
+  return writeJsonAtomically({
+    resolved,
+    payload: receipt,
+    mode: 0o600,
+    symlinkMessage: "Receipt destination must not be a symbolic link",
+    failure: (error) => new PilotError(t("Не удалось атомарно сохранить квитанцию", "Could not save the receipt atomically"), {
+      hint: error instanceof Error ? error.message : t("Проверьте путь и права на запись.", "Check the path and write permissions."),
       exitCode: 2,
-    });
-  }
-  return resolved;
+    }),
+  });
 }
 
 const PREFLIGHT_CHECK_IDS = new Set<string>(REQUIRED_PREFLIGHT_CHECKS);
@@ -401,8 +403,11 @@ function isReceipt(value: unknown): value is Receipt {
 
 export function readReceipt(path: string): Receipt {
   if (!existsSync(path)) {
-    throw new PilotError(`Квитанция не найдена: ${path}`, {
-      hint: "Сначала выполните `oc-pilot receipt`, затем проверяйте сохранённый файл.",
+    throw new PilotError(t(`Квитанция не найдена: ${path}`, `Receipt not found: ${path}`), {
+      hint: t(
+        "Сначала выполните `oc-pilot receipt`, затем проверяйте сохранённый файл.",
+        "Run `oc-pilot receipt` first, then verify the saved file.",
+      ),
       exitCode: 2,
     });
   }
@@ -426,8 +431,11 @@ export function readReceipt(path: string): Receipt {
     if (length > MAX_RECEIPT_BYTES) throw new Error("receipt exceeds size limit");
     parsed = JSON.parse(bytes.subarray(0, length).toString("utf8"));
   } catch {
-    throw new PilotError(`Не удалось прочитать квитанцию: ${path}`, {
-      hint: "Файл повреждён, не является обычным файлом, превышает лимит 16 МиБ или это не JSON.",
+    throw new PilotError(t(`Не удалось прочитать квитанцию: ${path}`, `Could not read the receipt: ${path}`), {
+      hint: t(
+        "Файл повреждён, не является обычным файлом, превышает лимит 16 МиБ или это не JSON.",
+        "The file is corrupted, not a regular file, exceeds the 16 MiB limit, or is not JSON.",
+      ),
       exitCode: 2,
     });
   } finally {
@@ -441,10 +449,13 @@ export function readReceipt(path: string): Receipt {
   }
   if (!isReceipt(parsed)) {
     const unsupportedVersion = isRecord(parsed) && parsed.version !== RECEIPT_VERSION
-      ? ` Версия ${String(parsed.version)} не поддерживается; ожидается ${RECEIPT_VERSION}.`
+      ? t(
+          ` Версия ${String(parsed.version)} не поддерживается; ожидается ${RECEIPT_VERSION}.`,
+          ` Version ${String(parsed.version)} is not supported; expected ${RECEIPT_VERSION}.`,
+        )
       : "";
-    throw new PilotError(`Не удалось прочитать квитанцию: ${path}`, {
-      hint: `Структура файла не соответствует формату квитанции oc-pilot.${unsupportedVersion}`,
+    throw new PilotError(t(`Не удалось прочитать квитанцию: ${path}`, `Could not read the receipt: ${path}`), {
+      hint: `${t("Структура файла не соответствует формату квитанции oc-pilot.", "The file structure does not match the oc-pilot receipt format.")}${unsupportedVersion}`,
       exitCode: 2,
     });
   }
@@ -486,19 +497,25 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
 
   let reason: string | undefined;
   if (receipt.version !== RECEIPT_VERSION) {
-    reason = `версия квитанции ${receipt.version}, ожидается ${RECEIPT_VERSION}`;
+    reason = t(
+      `версия квитанции ${receipt.version}, ожидается ${RECEIPT_VERSION}`,
+      `receipt version ${receipt.version}, expected ${RECEIPT_VERSION}`,
+    );
   } else if (!hashOk) {
-    reason = "хеш не совпадает: файл изменён после создания";
+    reason = t("хеш не совпадает: файл изменён после создания", "hash mismatch: the file changed after creation");
   } else if (stale) {
     reason = worktreeStatus === "changed"
-      ? "рабочее дерево изменилось после создания квитанции"
-      : `квитанция выдана для ${receipt.commit?.slice(0, 12)}, а HEAD сейчас ${head?.slice(0, 12)}`;
+      ? t("рабочее дерево изменилось после создания квитанции", "the worktree changed after the receipt was created")
+      : t(
+          `квитанция выдана для ${receipt.commit?.slice(0, 12)}, а HEAD сейчас ${head?.slice(0, 12)}`,
+          `receipt was issued for ${receipt.commit?.slice(0, 12)}, but HEAD is now ${head?.slice(0, 12)}`,
+        );
   } else if (signatureStatus === "invalid") {
     reason = !signatureFormatValid
-      ? "некорректный формат подписи квитанции"
-      : "подпись не совпадает: квитанция подписана другим ключом или изменена";
+      ? t("некорректный формат подписи квитанции", "invalid receipt signature format")
+      : t("подпись не совпадает: квитанция подписана другим ключом или изменена", "signature mismatch: the receipt was signed with another key or modified");
   } else if (publicKeyPem !== undefined && signatureStatus === "missing") {
-    reason = "квитанция не подписана, а проверка требует подпись";
+    reason = t("квитанция не подписана, а проверка требует подпись", "the receipt is unsigned, but verification requires a signature");
   }
 
   return {
@@ -522,28 +539,49 @@ export function verifyReceipt(cwd: string, receipt: Receipt, publicKeyPem?: stri
 /** Human-readable summary printed after a receipt is created or checked. */
 export function renderReceipt(receipt: Receipt, savedPath?: string): string {
   const lines = [
-    `Квитанция: ${receipt.commit?.slice(0, 12) ?? "без коммита"} (${receipt.branch ?? "detached"}, ${
-      receipt.dirty ? "рабочее дерево изменено" : "чистое дерево"
-    })`,
-    `Дифф: ${receipt.diff.files} файл(ов), +${receipt.diff.additions} / -${receipt.diff.deletions}`,
+    t(
+      `Квитанция: ${receipt.commit?.slice(0, 12) ?? "без коммита"} (${receipt.branch ?? "detached"}, ${
+        receipt.dirty ? "рабочее дерево изменено" : "чистое дерево"
+      })`,
+      `Receipt: ${receipt.commit?.slice(0, 12) ?? "no commit"} (${receipt.branch ?? "detached"}, ${
+        receipt.dirty ? "dirty worktree" : "clean worktree"
+      })`,
+    ),
+    t(
+      `Дифф: ${receipt.diff.files} файл(ов), +${receipt.diff.additions} / -${receipt.diff.deletions}`,
+      `Diff: ${receipt.diff.files} file(s), +${receipt.diff.additions} / -${receipt.diff.deletions}`,
+    ),
   ];
-  if (receipt.worktreeHash === undefined) lines.push("Состояние дерева: не проверяется (старая квитанция)");
-  else if (receipt.worktreeHash === null) lines.push("Состояние дерева: снимок недоступен");
-  else lines.push("Состояние дерева: сохранён отпечаток файлов");
+  if (receipt.worktreeHash === undefined) {
+    lines.push(t("Состояние дерева: не проверяется (старая квитанция)", "Worktree state: not checked (old receipt)"));
+  } else if (receipt.worktreeHash === null) {
+    lines.push(t("Состояние дерева: снимок недоступен", "Worktree state: snapshot unavailable"));
+  } else {
+    lines.push(t("Состояние дерева: сохранён отпечаток файлов", "Worktree state: file fingerprint saved"));
+  }
 
   if (receipt.tests) {
-    lines.push(
+    lines.push(t(
       `Тесты: ${receipt.tests.command} — ${receipt.tests.passed ? "пройдены" : "провалены"} (${receipt.tests.durationMs} мс)`,
-    );
+      `Tests: ${receipt.tests.command} — ${receipt.tests.passed ? "passed" : "failed"} (${receipt.tests.durationMs} ms)`,
+    ));
   } else {
-    lines.push("Тесты: не запускались");
+    lines.push(t("Тесты: не запускались", "Tests: not run"));
   }
 
   const evidence = receiptEvidence(receipt);
-  lines.push(`Доказательства: ${evidence.status} (тесты: ${evidence.tests}; preflight: ${evidence.preflight})`);
-  if (evidence.reasons.length > 0) lines.push(`Причины: ${evidence.reasons.join(", ")}`);
+  lines.push(t(
+    `Доказательства: ${evidence.status} (тесты: ${evidence.tests}; preflight: ${evidence.preflight})`,
+    `Evidence: ${evidence.status} (tests: ${evidence.tests}; preflight: ${evidence.preflight})`,
+  ));
+  if (evidence.reasons.length > 0) {
+    lines.push(t(`Причины: ${evidence.reasons.join(", ")}`, `Reasons: ${evidence.reasons.join(", ")}`));
+  }
   if (evidence.skippedChecks.length > 0) {
-    lines.push(`Проверки, требующие внимания: ${evidence.skippedChecks.join(", ")}`);
+    lines.push(t(
+      `Проверки, требующие внимания: ${evidence.skippedChecks.join(", ")}`,
+      `Checks needing attention: ${evidence.skippedChecks.join(", ")}`,
+    ));
   }
 
   const failed = receipt.preflight.checks.filter((check) => check.status === "fail").length;
@@ -553,21 +591,30 @@ export function renderReceipt(receipt: Receipt, savedPath?: string): string {
   const preflightNotRun = receipt.preflight.checks.length === 0 ||
     receipt.preflight.checks.every((check) => check.status === "skip");
   const verdict = preflightNotRun
-    ? "не запускался"
+    ? t("не запускался", "not run")
     : receipt.preflight.status === "fail" || failed > 0
-      ? "провален"
+      ? t("провален", "failed")
       : skipped > 0 || missingPreflightChecks > 0
-        ? "неполный"
-        : "пройден";
-  lines.push(`Preflight: ${verdict} — проверок с замечаниями: ${failed} из ${receipt.preflight.checks.length}${skipped > 0 ? `; пропущено: ${skipped}` : ""}${missingPreflightChecks > 0 ? `; отсутствует: ${missingPreflightChecks}` : ""}`);
+        ? t("неполный", "incomplete")
+        : t("пройден", "passed");
+  lines.push(t(
+    `Preflight: ${verdict} — проверок с замечаниями: ${failed} из ${receipt.preflight.checks.length}${skipped > 0 ? `; пропущено: ${skipped}` : ""}${missingPreflightChecks > 0 ? `; отсутствует: ${missingPreflightChecks}` : ""}`,
+    `Preflight: ${verdict} — checks with findings: ${failed} of ${receipt.preflight.checks.length}${skipped > 0 ? `; skipped: ${skipped}` : ""}${missingPreflightChecks > 0 ? `; missing: ${missingPreflightChecks}` : ""}`,
+  ));
   if (receipt.intentAssessment) {
     const counts = { met: 0, partial: 0, unmet: 0, unverifiable: 0 };
     for (const criterion of receipt.intentAssessment.criteria) counts[criterion.status] += 1;
-    lines.push(`Intent assessment: модельная оценка сохранённых критериев (met ${counts.met}, partial ${counts.partial}, unmet ${counts.unmet}, unverifiable ${counts.unverifiable})`);
-    lines.push("Тесты и preflight не являются доказательством выполнения Intent.");
+    lines.push(t(
+      `Intent assessment: модельная оценка сохранённых критериев (met ${counts.met}, partial ${counts.partial}, unmet ${counts.unmet}, unverifiable ${counts.unverifiable})`,
+      `Intent assessment: model evaluation of the stored criteria (met ${counts.met}, partial ${counts.partial}, unmet ${counts.unmet}, unverifiable ${counts.unverifiable})`,
+    ));
+    lines.push(t(
+      "Тесты и preflight не являются доказательством выполнения Intent.",
+      "Tests and preflight are not proof that Intent was fulfilled.",
+    ));
   }
-  lines.push(`Хеш: ${receipt.hash}`);
-  if (receipt.signature) lines.push("Подпись: Ed25519");
-  if (savedPath) lines.push(`Сохранено: ${savedPath}`);
+  lines.push(t(`Хеш: ${receipt.hash}`, `Hash: ${receipt.hash}`));
+  if (receipt.signature) lines.push(t("Подпись: Ed25519", "Signature: Ed25519"));
+  if (savedPath) lines.push(t(`Сохранено: ${savedPath}`, `Saved: ${savedPath}`));
   return `${lines.join("\n")}\n`;
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.201.0
+
+- English CLI locale: `--lang en` (or `OC_PILOT_LANG=en`) translates top-level, group and full help, common options and parser errors, `preflight`, `prove` (including `--verify`), `receipt`, `explain`, `ratchet` and shared policy presets. Russian stays the default and the existing output is unchanged; JSON keys, status tokens and error codes are not localized. Command-specific help for the remaining commands is still Russian.
+- `oc-pilot ratchet status [--baseline <file>] [--prune] [--json]` compares the ratchet baseline with current preflight findings: matched, stale and new entries per check kind. A missing or malformed baseline exits with code 2; without `--prune` the file is untouched, with `--prune` stale entries are removed while entries for checks skipped in this run are kept.
+- MCP `verify_proof`: read-only offline tool that verifies a proof artifact (shape, receipt hash and binding, decision consistency, optional signature and `--check-commit`); a failed verification returns `ok: false` in `structuredContent` without a tool error. Full profile only; included in the offline tool set.
+- Guard manifest now covers 100 MCP tools; preflight/prove/receipt share one offline preflight runner and atomic JSON writes.
+- Full test suite: 1111 tests, 1106 passed, 0 failed, 5 platform-specific skips; version 0.201.0.
+
 ## 0.200.0
 
 - `prove --verify [proof.json]` verifies a proof artifact offline: receipt hash, artifact-to-receipt binding (hash, signature, commit, branch, diff, preflight, tests), decision consistency with receipt evidence, optional Ed25519 signature (`--public-key`, `OC_PILOT_RECEIPT_PUBLIC_KEY`, `.oc-pilot/receipt.pub`) and optional `HEAD` match (`--check-commit`). The receipt is located next to the artifact or via `--receipt <file>`. Exit code 0 when valid, 1 otherwise; `--json` prints the full report.

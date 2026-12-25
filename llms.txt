@@ -30,7 +30,7 @@ oc-pilot receipt --staged
 oc-pilot flight prove --claim "the regression is fixed" -- node --test test/regression.test.mjs
 ```
 
-`oc-pilot prove --staged` runs preflight, the test command, builds a receipt and writes `.git/oc-pilot/proof.json` with a `pass`, `fail` or `incomplete` decision (`incomplete` means a required check was skipped or tests were not run; `--require-complete` exits 3 on it). `--sign --key receipt.key` signs the receipt; `--start-flight` records a checkpoint in the Flight Recorder. `oc-pilot prove --verify [proof.json] [--receipt <file>] [--public-key <file>] [--check-commit] [--json]` verifies an artifact offline: receipt hash, artifact-to-receipt binding, decision consistency, signature and optional HEAD match (exit 0 valid, 1 invalid). `oc-pilot preflight --update-baseline` writes `.oc-pilot/ratchet.json` and suppresses known findings by fingerprint; `--baseline <file>` selects a baseline (also accepted by `receipt` and `prove`). JSON reports carry `schemaVersion: 1`; schemas live in `schemas/*.schema.json`.
+`oc-pilot prove --staged` runs preflight, the test command, builds a receipt and writes `.git/oc-pilot/proof.json` with a `pass`, `fail` or `incomplete` decision (`incomplete` means a required check was skipped or tests were not run; `--require-complete` exits 3 on it). `--sign --key receipt.key` signs the receipt; `--start-flight` records a checkpoint in the Flight Recorder. `oc-pilot prove --verify [proof.json] [--receipt <file>] [--public-key <file>] [--check-commit] [--json]` verifies an artifact offline: receipt hash, artifact-to-receipt binding, decision consistency, signature and optional HEAD match (exit 0 valid, 1 invalid). `oc-pilot preflight --update-baseline` writes `.oc-pilot/ratchet.json` and suppresses known findings by fingerprint; `--baseline <file>` selects a baseline (also accepted by `receipt` and `prove`). `oc-pilot ratchet status [--prune] [--json]` compares the baseline with current findings and can prune stale entries. `--lang en` or `OC_PILOT_LANG=en` switches the CLI locale to English (Russian remains the default; the model prompt still defaults to English). JSON reports carry `schemaVersion: 1`; schemas live in `schemas/*.schema.json`.
 
 ## GitHub Action
 
@@ -83,7 +83,7 @@ oc-pilot flight export --key flight.key --output flight.json
 
 Grouped entry points: `check`, `fix`, `security`, `test`, `arch`, `chaos`, `mcp`, `lab`.
 
-Top-level commands: `review`, `reviewers`, `test-fix`, `test-gen`, `test-guard`, `flaky`, `mutate`, `fuzz`, `bankruptcy`, `query`, `sandbox`, `hivemind`, `honeypot`, `alien-dna`, `hyper-chamber`, `butterfly`, `blindfold`, `skeptic`, `antibody`, `polygraph`, `passport`, `oracle`, `vaccine`, `mitosis`, `intent`, `scalpel`, `mayday`, `clairvoyant`, `hemorrhage`, `cuckoo`, `chronos`, `flight`, `beacon`, `quarantine`, `mirage`, `warden`, `tribunal`, `apoptosis`, `injection`, `sast`, `authz`, `fix`, `docgen`, `custom`, `scan`, `deps`, `ecosystem-verify`, `env-sync`, `mock-leak`, `coverage`, `pack`, `zoom-symbol`, `contract-drift`, `anti-regression`, `boundaries`, `test-plan`, `compliance`, `brag`, `battle`, `cleanup`, `arch-diff`, `roast`, `cinema`, `bounty`, `autopsy`, `echo`, `invariants`, `preflight`, `receipt`, `prove`, `ready`, `commit`, `install-hook`, `restore`, `cache`, `stats`, `day`, `impact`, `explain`, `replay`, `slop`, `setup`, `doctor`, `guard`, `mcp`, `demo`, `metrics`, `init`.
+Top-level commands: `review`, `reviewers`, `test-fix`, `test-gen`, `test-guard`, `flaky`, `mutate`, `fuzz`, `bankruptcy`, `query`, `sandbox`, `hivemind`, `honeypot`, `alien-dna`, `hyper-chamber`, `butterfly`, `blindfold`, `skeptic`, `antibody`, `polygraph`, `passport`, `oracle`, `vaccine`, `mitosis`, `intent`, `scalpel`, `mayday`, `clairvoyant`, `hemorrhage`, `cuckoo`, `chronos`, `flight`, `beacon`, `quarantine`, `mirage`, `warden`, `tribunal`, `apoptosis`, `injection`, `sast`, `authz`, `fix`, `docgen`, `custom`, `scan`, `deps`, `ecosystem-verify`, `env-sync`, `mock-leak`, `coverage`, `pack`, `zoom-symbol`, `contract-drift`, `anti-regression`, `boundaries`, `test-plan`, `compliance`, `brag`, `battle`, `cleanup`, `arch-diff`, `roast`, `cinema`, `bounty`, `autopsy`, `echo`, `invariants`, `preflight`, `ratchet`, `receipt`, `prove`, `ready`, `commit`, `install-hook`, `restore`, `cache`, `stats`, `day`, `impact`, `explain`, `replay`, `slop`, `setup`, `doctor`, `guard`, `mcp`, `demo`, `metrics`, `init`.
 
 Run `oc-pilot <command> --help` for flags and examples.
 
@@ -96,6 +96,8 @@ Start read-only and pass the repository explicitly:
 ```bash
 oc-pilot mcp --read-only --cwd /absolute/path/to/project
 ```
+
+The full MCP profile also includes `verify_proof`: a read-only offline check of a proof artifact (shape, receipt hash and binding, decision consistency, optional signature and commit match).
 
 `oc-pilot setup --all` configures supported clients. MCP `check` and `preflight` return a stable `decision` field (`pass`, `fail` or `incomplete`) and structured error codes (`INVALID_INPUT`, `WRITE_PERMISSION_REQUIRED`, `CONFIRMATION_REQUIRED`, `UNKNOWN_TOOL`, `PROFILE_UNAVAILABLE`, `CALL_BUDGET_EXHAUSTED`, `METRICS_UNAVAILABLE`, `CHECK_INCOMPLETE`).
 

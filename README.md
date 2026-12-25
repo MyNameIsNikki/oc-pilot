@@ -191,7 +191,7 @@ npx -y oc-pilot@latest lab --help
 
 The examples use `@latest` so new setups resolve the current npm release. If an agent client caches the MCP server process, restart or reload the connection after a package update.
 
-The compact profile advertises six tools: `check`, `review`, `scan`, `test_guard`, `boundaries`, and `flight_prove`. Use `--mcp-profile=full` when an integration needs more of the catalog. The profile changes the advertised tools, not write permissions.
+The compact profile advertises six tools: `check`, `review`, `scan`, `test_guard`, `boundaries`, and `flight_prove`. The full profile also includes `verify_proof` for offline verification of a proof artifact. Use `--mcp-profile=full` when an integration needs more of the catalog. The profile changes the advertised tools, not write permissions.
 
 ### Cursor
 
@@ -243,7 +243,7 @@ When a change needs more than a terminal line, preserve the evidence.
 
 ### Proof artifact
 
-`oc-pilot prove` wraps preflight, the test run and a receipt into one command and writes `.git/oc-pilot/proof.json` with a `pass`, `fail` or `incomplete` decision (`incomplete`: a required check was skipped or tests did not run; `--require-complete` exits 3 on it). Add `--sign --key receipt.key` to sign the receipt, `--require-complete` to block on `incomplete`, or `--start-flight` to record a Flight Recorder checkpoint. `oc-pilot prove --verify [proof.json]` checks the artifact, its receipt, the verdict and (with a public key) the signature offline. `preflight --update-baseline` stores known findings in `.oc-pilot/ratchet.json` so only new ones fail. Machine-readable JSON carries `schemaVersion: 1` with schemas in `schemas/`. The GitHub Action can post the same result as a PR comment (`pr-comment: "true"`) or emit SARIF (`sarif: "true"` with `command: preflight`).
+`oc-pilot prove` wraps preflight, the test run and a receipt into one command and writes `.git/oc-pilot/proof.json` with a `pass`, `fail` or `incomplete` decision (`incomplete`: a required check was skipped or tests did not run; `--require-complete` exits 3 on it). Add `--sign --key receipt.key` to sign the receipt, `--require-complete` to block on `incomplete`, or `--start-flight` to record a Flight Recorder checkpoint. `oc-pilot prove --verify [proof.json]` checks the artifact, its receipt, the verdict and (with a public key) the signature offline. `preflight --update-baseline` stores known findings in `.oc-pilot/ratchet.json` so only new ones fail, and `oc-pilot ratchet status [--prune]` shows matched, stale and new entries and can drop stale ones. Machine-readable JSON carries `schemaVersion: 1` with schemas in `schemas/`. The GitHub Action can post the same result as a PR comment (`pr-comment: "true"`) or emit SARIF (`sarif: "true"` with `command: preflight`).
 
 ```sh
 npx -y oc-pilot@latest prove --staged

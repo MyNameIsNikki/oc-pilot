@@ -26,7 +26,7 @@ const CLI_PATH = join(dirname(fileURLToPath(import.meta.url)), "cli.js");
 let maxToolCalls = 50;
 let toolCallsUsed = 0;
 /** Offline tools never spend the budget and always work. */
-const OFFLINE_TOOLS = new Set(["scan", "stats", "slop", "flaky", "impact", "deps", "coverage", "reviewers", "test_guard", "env_sync", "mock_leak", "ecosystem_verify", "pack", "contract_drift", "anti_regression", "boundaries", "test_plan", "compliance_verify", "brag", "arch_diff", "cinema", "bounty", "autopsy", "echo", "sast", "authz", "preflight", "ready", "receipt_verify"]);
+const OFFLINE_TOOLS = new Set(["scan", "stats", "slop", "flaky", "impact", "deps", "coverage", "reviewers", "test_guard", "env_sync", "mock_leak", "ecosystem_verify", "pack", "contract_drift", "anti_regression", "boundaries", "test_plan", "compliance_verify", "brag", "arch_diff", "cinema", "bounty", "autopsy", "echo", "sast", "authz", "preflight", "ready", "receipt_verify", "verify_proof"]);
 /** Set only over stdio, where a notification channel exists. */
 let emitNotification: ((message: JsonObject) => void) | undefined;
 let logLevel: string | undefined;
@@ -2248,6 +2248,35 @@ const TOOLS = [
         require_complete: {
           type: "boolean",
           description: "Return policy failure unless tests passed and every required preflight check ran without skips",
+        },
+        ...RESULT_PROPERTIES,
+      },
+    },
+  },
+  {
+    name: "verify_proof",
+    description:
+      "Verify a proof artifact offline: artifact shape and version, receipt hash and binding to the proof, decision consistency with the receipt, receipt freshness against HEAD, and optionally the Ed25519 receipt signature and commit match with --check-commit. Returns structuredContent with ok, hashOk, bound, decisionConsistent, signature, commit, warnings and reasons. ok=true only means the proof chain is valid; it does not execute tests or call a model. A failed verification returns ok=false with exitCode=1 in _meta (not isError); isError is reserved for usage or I/O errors. Read-only and offline.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        proof: {
+          type: "string",
+          description: "Path to a proof artifact; defaults to .git/oc-pilot/proof.json or .oc-pilot/proof.json",
+        },
+        receipt: {
+          type: "string",
+          description: "Path to the receipt referenced by the proof; defaults to the receipt stored in the proof or next to it",
+        },
+        public_key: {
+          type: "string",
+          description: "Public key file for the receipt signature check; defaults to .oc-pilot/receipt.pub",
+        },
+        check_commit: {
+          type: "boolean",
+          description: "Require the proof commit to match the current HEAD",
         },
         ...RESULT_PROPERTIES,
       },
@@ -5111,6 +5140,18 @@ async function callReceiptVerify(input: JsonObject, cwd: string): Promise<ToolRe
   return toToolResult(await runCli(args, cwd));
 }
 
+async function callVerifyProof(input: JsonObject, cwd: string): Promise<ToolResult> {
+  const args = ["prove", "--verify", "--json"];
+  const proof = stringArg(input, "proof");
+  if (proof) args.push(proof);
+  const receipt = stringArg(input, "receipt");
+  if (receipt) args.push("--receipt", receipt);
+  const publicKey = stringArg(input, "public_key");
+  if (publicKey) args.push("--public-key", publicKey);
+  if (booleanArg(input, "check_commit")) args.push("--check-commit");
+  return toToolResult(await runCli(args, cwd));
+}
+
 async function callReceiptCreate(input: JsonObject, cwd: string): Promise<ToolResult> {
   if (booleanArg(input, "confirm") !== true) {
     throw confirmationError("receipt_create requires confirm=true; this writes a receipt and may run project tests");
@@ -5355,6 +5396,8 @@ async function dispatchTool(name: string, input: JsonObject, cwd: string, readOn
       return callReady(input, cwd);
     case "receipt_verify":
       return callReceiptVerify(input, cwd);
+    case "verify_proof":
+      return callVerifyProof(input, cwd);
     case "receipt_create":
       return callReceiptCreate(input, cwd);
     default:

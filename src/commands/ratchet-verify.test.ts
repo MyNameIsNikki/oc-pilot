@@ -1,25 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { gitIn as git, initGitRepo } from "../test-support/git-fixture.js";
 import { runCli } from "../test-support/cli.js";
 
 function gitRepo(t: { after: (fn: () => void) => void }, prefix: string): string {
-  const cwd = mkdtempSync(join(tmpdir(), prefix));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  execFileSync("git", ["init", "-q"], { cwd });
-  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd });
-  execFileSync("git", ["config", "user.name", "Test"], { cwd });
-  writeFileSync(join(cwd, "README.md"), "# test\n");
-  execFileSync("git", ["add", "--", "README.md"], { cwd, stdio: "pipe" });
-  execFileSync("git", ["commit", "-q", "-m", "init"], { cwd, stdio: "pipe" });
-  return cwd;
-}
-
-function git(cwd: string, ...args: string[]): void {
-  execFileSync("git", args, { cwd, stdio: "pipe" });
+  return initGitRepo(t, prefix);
 }
 
 test("preflight ratchet suppresses baselined findings and fails on new ones", (t) => {

@@ -2,11 +2,33 @@
 import { COMMAND_GROUPS, getCommandGroup, getGroupCommand, legacyLabNotice, renderGroupHelp, type CommandGroup } from "./command-groups.js";
 import { getCommandLoader } from "./command-registry.js";
 import { PilotError, toPilotError } from "./core/errors.js";
+import { getCliLocale, initCliLocale, t } from "./core/i18n.js";
 import { log } from "./core/log.js";
-import { COMMON_HELP } from "./core/options.js";
+import { COMMON_HELP, commonHelp } from "./core/options.js";
 import { VERSION } from "./version.js";
 
-const HELP = `oc-pilot ${VERSION} — контроль качества кода от ИИ-агентов
+function renderTopHelp(): string {
+  if (getCliLocale() === "en") {
+    return `oc-pilot ${VERSION} — code quality control for AI agents
+
+Usage: oc-pilot <group> <subcommand> [options]
+
+Command groups:
+${Object.entries(COMMAND_GROUPS).map(([name, group]) => `  ${name.padEnd(10)}${group.descriptionEn}`).join("\n")}
+
+Examples:
+  oc-pilot check preflight --staged
+  oc-pilot security scan --staged
+  oc-pilot mcp doctor
+  oc-pilot demo
+
+Help: oc-pilot help <group> [subcommand]
+Experimental and specialized commands: oc-pilot lab --help
+All commands and legacy names: oc-pilot help all
+Version: oc-pilot --version
+`;
+  }
+  return `oc-pilot ${VERSION} — контроль качества кода от ИИ-агентов
 
 Использование: oc-pilot <группа> <подкоманда> [опции]
 
@@ -24,6 +46,142 @@ ${Object.entries(COMMAND_GROUPS).map(([name, group]) => `  ${name.padEnd(10)}${g
 Все команды и прежние имена: oc-pilot help all
 Версия: oc-pilot --version
 `;
+}
+
+const COMMAND_SUMMARIES_EN: ReadonlyArray<readonly [string, string]> = [
+  ["review", "Git diff review: bugs, vulnerabilities, language idioms"],
+  ["demo", "20-second demo: flight, checkpoint and claim proof"],
+  ["metrics", "Log metrics: levels, exception types, durations"],
+  ["test-fix", "Diagnose a test failure and make the minimal fix"],
+  ["test-gen", "Generate tests for changed code and keep only passing ones"],
+  ["test-guard", "Detect weakened tests: skips, removed assertions, matchers"],
+  ["flaky", "Find flaky tests with repeated runs and comparison"],
+  ["mutate", "Mutation testing: check that tests catch bugs"],
+  ["fuzz", "Safe JIT fuzzing of exports from the diff"],
+  ["bankruptcy", "Deterministic tech-debt forecast and bankruptcy date"],
+  ["query", "Graph AQL query over code: find, where, select, count"],
+  ["sandbox", "Run JS/ESM in node:vm with stubs and a timeout"],
+  ["hivemind", "P2P agent network: ed25519, ECDH and encrypted TCP"],
+  ["sast", "Deterministic SAST: injections, SSRF, path traversal, XSS"],
+  ["authz", "Route check: authorization, IDOR, admin access"],
+  ["fix", "Model patch, git apply and a test loop with rollback"],
+  ["docgen", "Generate GoDoc/RustDoc/JSDoc/docstrings"],
+  ["custom", "Free-form request to oc-pilot"],
+  ["scan", "Offline secret scan of the diff (no LLM)"],
+  ["deps", "Dependency audit: phantom imports, extra packages, lockfile"],
+  ["ecosystem-verify", "Verify imports and new packages: invented APIs, fresh dependencies"],
+  ["env-sync", "Environment variables from the diff vs .env and .env.example"],
+  ["mock-leak", "Stubs and hardcode in production code: paths, tokens, if (true)"],
+  ["coverage", "Coverage of changed lines: uncovered lines and a gate"],
+  ["pack", "Build compact task context: signatures, relations, rules"],
+  ["zoom-symbol", "Extract the full body of one symbol from a file"],
+  ["contract-drift", "Contract drift: removed fields, types, consumers"],
+  ["anti-regression", "Lines re-added that a human already deleted"],
+  ["boundaries", "Layer boundaries: forbidden imports between modules"],
+  ["test-plan", "Select tests affected by the change via the import graph"],
+  ["compliance", "Signed commit audit manifest: receipt, checks, SBOM"],
+  ["brag", "Local HTML page about the work: commits, runs, findings"],
+  ["battle", "Two agents: Coder fixes, Hacker finds holes, until clean"],
+  ["cleanup", "Cleanup plan: dependencies, slop, env, tests"],
+  ["roast", "Roast the diff: a toxic senior with concrete complaints"],
+  ["arch-diff", "Mermaid diagram of added and removed architecture links"],
+  ["cinema", "Terminal timelapse of the session: commits, runs, findings"],
+  ["bounty", "WANTED ASCII poster for the most problematic file"],
+  ["autopsy", "Commit post-mortem: evidence, suspects and timeline"],
+  ["echo", "SVG badges and optional anonymous stats upload"],
+  ["invariants", "Project semantic invariants against the diff"],
+  ["preflight", "Offline change check: secrets, dependencies, tests, slop"],
+  ["honeypot", "Agent decoys: deploy, status, remove"],
+  ["alien-dna", "Architecture DNA check: diff patterns vs HEAD"],
+  ["hyper-chamber", "Simulate a year of runtime and find memory leaks"],
+  ["butterfly", "Local chaos engineering for tests: 500, delays, broken JSON"],
+  ["blindfold", "Obfuscate code and interrogate the model about hidden vulnerabilities"],
+  ["skeptic", "Test the diff with an executable test: clean, bug or unfalsifiable"],
+  ["antibody", "Learn SAST findings and catch them reappearing in the diff"],
+  ["polygraph", "Check commit or PR claims against the real diff"],
+  ["passport", "Provenance manifest: commit, files, agent, model and checks"],
+  ["oracle", "Compare HEAD and diff behavior on one input corpus"],
+  ["vaccine", "Turn a fixed bug into a regression test vaccine"],
+  ["mitosis", "Split a large diff into small verifiable commits"],
+  ["intent", "Check acceptance criteria against the diff and question requirements"],
+  ["scalpel", "Minimal patch for a failing test and change blast radius"],
+  ["mayday", "Find the first bad commit and prepare a safe rollback"],
+  ["clairvoyant", "Predict affected tests and the minimal CI set"],
+  ["hemorrhage", "Prove a performance regression on a benchmark"],
+  ["cuckoo", "Audit capabilities of untrusted JS/ESM in a sandbox"],
+  ["chronos", "File history: fixes, reverts, incidents and hotspot score"],
+  ["flight", "Agent session black box: journal, checkpoints and chain verification"],
+  ["beacon", "Signed commit check manifest for PR and CI"],
+  ["quarantine", "Flaky tests with an owner and expiry so suppression is not forever"],
+  ["mirage", "Record and replay fetch and time without network"],
+  ["warden", "Repository policy as code: forbidden and required in the diff"],
+  ["tribunal", "Three model reviewers and only consensus findings"],
+  ["apoptosis", "Find senescent functions by @lifespan and remove them after tests"],
+  ["injection", "Find prompt injection and hidden instructions in agent-facing text"],
+  ["receipt", "Tests and preflight receipt bound to the commit"],
+  ["prove", "One command, one proof: preflight, tests, receipt and proof.json artifact"],
+  ["ratchet", "Compare the ratchet baseline with current findings; prune stale entries"],
+  ["ready", "Assess repository readiness for AI agents"],
+  ["commit", "Generate a commit message for staged changes (--apply commits)"],
+  ["install-hook", "Install pre-commit/pre-push git hooks (preflight/review)"],
+  ["restore", "Restore the working tree from a fix --apply snapshot"],
+  ["cache", "Engine response cache: --stats, --prune, --clear"],
+  ["stats", "Usage statistics: runs, cache, findings (--clear)"],
+  ["day", "Agent activity summary for a period (--since)"],
+  ["impact", "Show where symbols changed in the diff are used elsewhere"],
+  ["explain", "Explain last review findings for a file:line"],
+  ["reviewers", "Suggest reviewers from file history in the diff and CODEOWNERS"],
+  ["replay", "Print the last saved review as text/json/sarif/md"],
+  ["slop", "Slop Index 0-100: duplicates, dead code, churn and TODO graveyard"],
+  ["setup", "Install the MCP server into Claude Code, Cursor, OpenCode, Codex, Gemini, DeepSeek Harness, VS Code"],
+  ["doctor", "Check installation, engine, keys, git and MCP configs"],
+  ["guard", "MCP coverage manifest: what is safe, what needs --allow-write"],
+  ["mcp", "Start the MCP server (stdio or --http)"],
+  ["init", "Create .oc-pilot.json"],
+  ["version", "Show version"],
+  ["help", "Show help"],
+];
+
+function renderFullHelp(): string {
+  if (getCliLocale() !== "en") return FULL_HELP;
+  return `oc-pilot ${VERSION} — AI review, test triage and documentation for agents
+
+Usage:
+  oc-pilot <command> [options]
+
+Commands:
+${COMMAND_SUMMARIES_EN.map(([name, text]) => `  ${name.padEnd(18)} ${text}`).join("\n")}
+
+Global options:
+${commonHelp()}
+
+Examples:
+  oc-pilot review
+  oc-pilot review --base main --fail-on critical --fail-on-secrets
+  oc-pilot review --no-repo-context
+  oc-pilot preflight --staged
+  oc-pilot preflight --staged --update-baseline
+  oc-pilot ratchet status --staged
+  oc-pilot prove --staged
+  oc-pilot prove --verify .oc-pilot/proof.json
+  oc-pilot receipt --staged
+  oc-pilot docgen "src/**/*.ts" --symbol buildPrompt
+  git diff | oc-pilot scan --stdin
+  oc-pilot commit --apply
+  oc-pilot custom "Find data races" --git-diff
+  oc-pilot setup --all
+  oc-pilot doctor
+  oc-pilot replay --as md -o pr-comment.md
+  oc-pilot review --engine openai --model deepseek-chat --base-url https://api.deepseek.com/v1
+  oc-pilot mcp --cwd /path/to/project
+
+Exit codes:
+  0 — success
+  1 — runtime error
+  2 — argument error
+  3 — policy (--fail-on-secrets / --fail-on / --strict)
+`;
+}
 
 const FULL_HELP = `oc-pilot ${VERSION} — AI-ревью, разбор тестов и документация для агентов
 
@@ -220,26 +378,42 @@ ${COMMON_HELP}
   3 — политика (--fail-on-secrets / --fail-on / --strict)
 `;
 
+function withoutLangArgs(args: string[]): string[] {
+  const result: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]!;
+    if (arg === "--lang") {
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("--lang=")) continue;
+    result.push(arg);
+  }
+  return result;
+}
+
 async function main(argv: string[]): Promise<number> {
+  initCliLocale(argv);
   const command = argv[0];
 
   if (!command) return (await import("./commands/hygiene.js")).runHygiene();
 
   if (command === "--help" || command === "-h" || command === "help") {
-    if (command === "help" && argv[1] === "all") {
-      process.stdout.write(FULL_HELP);
+    const helpArgs = withoutLangArgs(argv.slice(1));
+    if (command === "help" && helpArgs[0] === "all") {
+      process.stdout.write(renderFullHelp());
       return 0;
     }
-    const groupName = command === "help" ? argv[1] : undefined;
+    const groupName = command === "help" ? helpArgs[0] : undefined;
     const group = groupName ? getCommandGroup(groupName) : undefined;
-    if (groupName && group && (!group.direct || argv[2])) {
-      return runGroup(groupName, group, argv[2] ? [argv[2], "--help"] : []);
+    if (groupName && group && (!group.direct || helpArgs[1])) {
+      return runGroup(groupName, group, helpArgs[1] ? [helpArgs[1], "--help"] : []);
     }
-    const load = command === "help" && argv[1] ? getCommandLoader(argv[1]) : undefined;
+    const load = command === "help" && helpArgs[0] ? getCommandLoader(helpArgs[0]) : undefined;
     if (load) {
       return (await load())(["--help"]);
     }
-    process.stdout.write(HELP);
+    process.stdout.write(renderTopHelp());
     return 0;
   }
 
@@ -254,13 +428,16 @@ async function main(argv: string[]): Promise<number> {
   const load = getCommandLoader(command);
   if (!load) {
     if (command.startsWith("-")) {
-      throw new PilotError(`Неизвестная глобальная опция: ${command}`, {
-        hint: "Сначала укажите команду, например: oc-pilot review --help",
+      throw new PilotError(t(`Неизвестная глобальная опция: ${command}`, `Unknown global option: ${command}`), {
+        hint: t("Сначала укажите команду, например: oc-pilot review --help", "Specify a command first, e.g. oc-pilot review --help"),
         exitCode: 2,
       });
     }
-    throw new PilotError(`Неизвестная команда: ${command}`, {
-      hint: "Доступные команды: review, reviewers, test-fix, test-gen, test-guard, flaky, mutate, fuzz, bankruptcy, query, sandbox, hivemind, sast, authz, fix, docgen, custom, scan, deps, ecosystem-verify, env-sync, mock-leak, coverage, pack, zoom-symbol, contract-drift, anti-regression, boundaries, test-plan, compliance, brag, battle, cleanup, arch-diff, roast, cinema, bounty, autopsy, echo, invariants, preflight, honeypot, alien-dna, hyper-chamber, butterfly, blindfold, skeptic, antibody, polygraph, passport, oracle, vaccine, mitosis, intent, scalpel, mayday, clairvoyant, hemorrhage, cuckoo, chronos, flight, beacon, quarantine, mirage, warden, tribunal, apoptosis, injection, receipt, prove, ready, commit, install-hook, restore, cache, stats, day, impact, explain, replay, slop, setup, doctor, guard, mcp, demo, metrics, init.",
+    throw new PilotError(t(`Неизвестная команда: ${command}`, `Unknown command: ${command}`), {
+      hint: t(
+        "Доступные команды: review, reviewers, test-fix, test-gen, test-guard, flaky, mutate, fuzz, bankruptcy, query, sandbox, hivemind, sast, authz, fix, docgen, custom, scan, deps, ecosystem-verify, env-sync, mock-leak, coverage, pack, zoom-symbol, contract-drift, anti-regression, boundaries, test-plan, compliance, brag, battle, cleanup, arch-diff, roast, cinema, bounty, autopsy, echo, invariants, preflight, honeypot, alien-dna, hyper-chamber, butterfly, blindfold, skeptic, antibody, polygraph, passport, oracle, vaccine, mitosis, intent, scalpel, mayday, clairvoyant, hemorrhage, cuckoo, chronos, flight, beacon, quarantine, mirage, warden, tribunal, apoptosis, injection, receipt, prove, ready, commit, install-hook, restore, cache, stats, day, impact, explain, replay, slop, setup, doctor, guard, mcp, demo, metrics, init.",
+        "Available commands: review, reviewers, test-fix, test-gen, test-guard, flaky, mutate, fuzz, bankruptcy, query, sandbox, hivemind, sast, authz, fix, docgen, custom, scan, deps, ecosystem-verify, env-sync, mock-leak, coverage, pack, zoom-symbol, contract-drift, anti-regression, boundaries, test-plan, compliance, brag, battle, cleanup, arch-diff, roast, cinema, bounty, autopsy, echo, invariants, preflight, honeypot, alien-dna, hyper-chamber, butterfly, blindfold, skeptic, antibody, polygraph, passport, oracle, vaccine, mitosis, intent, scalpel, mayday, clairvoyant, hemorrhage, cuckoo, chronos, flight, beacon, quarantine, mirage, warden, tribunal, apoptosis, injection, receipt, prove, ready, commit, install-hook, restore, cache, stats, day, impact, explain, replay, slop, setup, doctor, guard, mcp, demo, metrics, init.",
+      ),
       exitCode: 2,
     });
   }
@@ -275,13 +452,17 @@ async function runGroup(name: string, group: CommandGroup, args: string[]): Prom
   const [subcommand] = args;
   const target = subcommand ? getGroupCommand(group, subcommand) : undefined;
   if (target) return (await getCommandLoader(target)!())(args.slice(1));
-  if (subcommand === "help" || (!group.direct && (!subcommand || subcommand === "--help" || subcommand === "-h"))) {
+  if (subcommand === "help" || (subcommand !== "--lang" && !group.direct && (!subcommand || subcommand === "--help" || subcommand === "-h"))) {
+    process.stdout.write(renderGroupHelp(name, group));
+    return 0;
+  }
+  if (subcommand === "--lang" || subcommand?.startsWith("--lang=")) {
     process.stdout.write(renderGroupHelp(name, group));
     return 0;
   }
   if (group.direct) return (await getCommandLoader(group.direct)!())(args);
-  throw new PilotError(`Неизвестная команда: ${name} ${subcommand}`, {
-    hint: `Доступные подкоманды: oc-pilot help ${name}`,
+  throw new PilotError(t(`Неизвестная команда: ${name} ${subcommand}`, `Unknown command: ${name} ${subcommand}`), {
+    hint: t(`Доступные подкоманды: oc-pilot help ${name}`, `Available subcommands: oc-pilot help ${name}`),
     exitCode: 2,
   });
 }

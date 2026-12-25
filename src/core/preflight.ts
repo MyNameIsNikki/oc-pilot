@@ -7,6 +7,7 @@ import { severityAtLeast as sastSeverityAtLeast, type SastFinding, type SastSeve
 import type { HoneypotScan } from "./honeypot.js";
 import type { InjectionReport } from "./injection.js";
 import type { TestWeakness } from "./test-weakening.js";
+import { t } from "./i18n.js";
 
 export type PreflightCheckId = "secrets" | "sast" | "authz" | "deps" | "tests" | "slop" | "honeypot" | "injection";
 export type PreflightStatus = "pass" | "fail" | "skip";
@@ -77,6 +78,21 @@ const LABELS: Record<PreflightCheckId, string> = {
   injection: "injection",
 };
 
+const LABELS_EN: Record<PreflightCheckId, string> = {
+  secrets: "secrets",
+  sast: "sast",
+  authz: "authz",
+  deps: "dependencies",
+  tests: "tests",
+  slop: "slop",
+  honeypot: "honeypot",
+  injection: "injection",
+};
+
+function label(id: PreflightCheckId): string {
+  return t(LABELS[id], LABELS_EN[id]);
+}
+
 const MAX_DETAILS = 8;
 
 function check(
@@ -85,7 +101,7 @@ function check(
   summary: string,
   details: string[] = [],
 ): PreflightCheck {
-  return { id, label: LABELS[id], status, summary, details: details.slice(0, MAX_DETAILS) };
+  return { id, label: label(id), status, summary, details: details.slice(0, MAX_DETAILS) };
 }
 
 function severityCounts(issues: DepIssue[]): string {
@@ -128,28 +144,28 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
   const checks: PreflightCheck[] = [];
 
   if (disabled.has("secrets")) {
-    checks.push(check("secrets", "skip", "отключено (--no-secret-scan)"));
+    checks.push(check("secrets", "skip", t("отключено (--no-secret-scan)", "disabled (--no-secret-scan)")));
   } else if (input.secrets) {
     const critical = input.secrets.filter((finding) => finding.severity === "critical").length;
     const warnings = input.secrets.length - critical;
     if (input.secrets.length === 0) {
-      checks.push(check("secrets", "pass", "секретов не найдено"));
+      checks.push(check("secrets", "pass", t("секретов не найдено", "no secrets found")));
     } else {
       checks.push(
         check(
           "secrets",
           critical > 0 ? "fail" : "pass",
-          `найдено ${String(critical)} critical и ${String(warnings)} warning`,
+          t(`найдено ${String(critical)} critical и ${String(warnings)} warning`, `found ${String(critical)} critical and ${String(warnings)} warning`),
           input.secrets.map((finding) => `${finding.file}:${String(finding.line)} — ${finding.kind}`),
         ),
       );
     }
   } else {
-    checks.push(check("secrets", "skip", "сканирование не выполнялось"));
+    checks.push(check("secrets", "skip", t("сканирование не выполнялось", "scan not run")));
   }
 
   if (disabled.has("sast")) {
-    checks.push(check("sast", "skip", "отключено (--no-sast)"));
+    checks.push(check("sast", "skip", t("отключено (--no-sast)", "disabled (--no-sast)")));
   } else if (input.sast) {
     const findings = input.sast;
     const gate = input.sastGate ?? "high";
@@ -161,19 +177,19 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
         "sast",
         findings.some((finding) => sastSeverityAtLeast(finding.severity, gate)) ? "fail" : "pass",
         findings.length === 0
-          ? "опасных паттернов не найдено"
-          : `${String(findings.length)} находок: high ${String(high)}, medium ${String(medium)}, low ${String(low)}`,
+          ? t("опасных паттернов не найдено", "no dangerous patterns found")
+          : t(`${String(findings.length)} находок: high ${String(high)}, medium ${String(medium)}, low ${String(low)}`, `${String(findings.length)} findings: high ${String(high)}, medium ${String(medium)}, low ${String(low)}`),
         findings.map(
           (finding) => `${finding.severity} ${finding.rule} ${finding.file}:${String(finding.line)} — ${finding.message}`,
         ),
       ),
     );
   } else {
-    checks.push(check("sast", "skip", input.sastSkip ?? "анализ не выполнялся"));
+    checks.push(check("sast", "skip", input.sastSkip ?? t("анализ не выполнялся", "analysis not run")));
   }
 
   if (disabled.has("authz")) {
-    checks.push(check("authz", "skip", "отключено (--no-authz)"));
+    checks.push(check("authz", "skip", t("отключено (--no-authz)", "disabled (--no-authz)")));
   } else if (input.authz) {
     const findings = input.authz;
     const gate = input.authzGate ?? "high";
@@ -184,8 +200,8 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
         "authz",
         findings.some((finding) => authzSeverityAtLeast(finding.severity, gate)) ? "fail" : "pass",
         findings.length === 0
-          ? "маршрутов без авторизации не найдено"
-          : `${String(findings.length)} находок: high ${String(high)}, medium ${String(medium)}`,
+          ? t("маршрутов без авторизации не найдено", "no unauthenticated routes found")
+          : t(`${String(findings.length)} находок: high ${String(high)}, medium ${String(medium)}`, `${String(findings.length)} findings: high ${String(high)}, medium ${String(medium)}`),
         findings.map(
           (finding) =>
             `${finding.severity} ${finding.rule} ${finding.method} ${finding.route} ${finding.file}:${String(finding.line)} — ${finding.message}`,
@@ -193,15 +209,18 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
       ),
     );
   } else {
-    checks.push(check("authz", "skip", input.authzSkip ?? "анализ не выполнялся"));
+    checks.push(check("authz", "skip", input.authzSkip ?? t("анализ не выполнялся", "analysis not run")));
   }
 
   if (disabled.has("deps")) {
-    checks.push(check("deps", "skip", "отключено (--no-deps)"));
+    checks.push(check("deps", "skip", t("отключено (--no-deps)", "disabled (--no-deps)")));
   } else if (!input.deps) {
-    checks.push(check("deps", "skip", input.depsSkip ?? "нет поддерживаемого dependency manifest; аудит не выполнялся"));
+    checks.push(check("deps", "skip", input.depsSkip ?? t("нет поддерживаемого dependency manifest; аудит не выполнялся", "no supported dependency manifest; audit not run")));
   } else if (!input.deps.audit.supported) {
-    checks.push(check("deps", "skip", `аудит не поддерживается: ${input.deps.audit.unsupportedReason ?? input.deps.audit.packageName}`));
+    checks.push(check("deps", "skip", t(
+      `аудит не поддерживается: ${input.deps.audit.unsupportedReason ?? input.deps.audit.packageName}`,
+      `audit not supported: ${input.deps.audit.unsupportedReason ?? input.deps.audit.packageName}`,
+    )));
   } else {
     const issues = input.deps.issues;
     const gate = input.depsGate ?? "high";
@@ -209,13 +228,13 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
       (issue) => `${issue.severity} ${issue.kind} ${issue.name} — ${issue.message}`,
     );
     if (issues.length === 0) {
-      checks.push(check("deps", "pass", "проблем в изменённых файлах нет"));
+      checks.push(check("deps", "pass", t("проблем в изменённых файлах нет", "no issues in changed files")));
     } else {
       checks.push(
         check(
           "deps",
           issueFailsGate(issues, gate) ? "fail" : "pass",
-          `${String(issues.length)} проблем(ы): ${severityCounts(issues)}`,
+          t(`${String(issues.length)} проблем(ы): ${severityCounts(issues)}`, `${String(issues.length)} issue(s): ${severityCounts(issues)}`),
           details,
         ),
       );
@@ -223,35 +242,36 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
   }
 
   if (disabled.has("tests")) {
-    checks.push(check("tests", "skip", "отключено (--no-tests)"));
+    checks.push(check("tests", "skip", t("отключено (--no-tests)", "disabled (--no-tests)")));
   } else if (input.weaknesses) {
     const weaknesses = input.weaknesses;
+    const count = weaknesses.length;
     checks.push(
       check(
         "tests",
-        weaknesses.length > 0 ? "fail" : "pass",
-        weaknesses.length > 0
-          ? `${String(weaknesses.length)} ${weaknessWord(weaknesses.length)}`
-          : "ослаблений тестов не найдено",
+        count > 0 ? "fail" : "pass",
+        count > 0
+          ? t(`${String(count)} ${weaknessWord(count)}`, `${String(count)} test weakening${count === 1 ? "" : "s"}`)
+          : t("ослаблений тестов не найдено", "no test weakening found"),
         weaknesses.map((item) => `${item.file}:${String(item.line)} — ${item.detail}`),
       ),
     );
   } else {
-    checks.push(check("tests", "skip", "проверка не выполнялась"));
+    checks.push(check("tests", "skip", t("проверка не выполнялась", "check not run")));
   }
 
   if (disabled.has("slop")) {
-    checks.push(check("slop", "skip", "отключено (--no-slop)"));
+    checks.push(check("slop", "skip", t("отключено (--no-slop)", "disabled (--no-slop)")));
   } else if (!input.slop) {
-    checks.push(check("slop", "skip", input.slopSkip ?? "нет базы для сравнения"));
+    checks.push(check("slop", "skip", input.slopSkip ?? t("нет базы для сравнения", "no baseline to compare")));
   } else {
     const { report, delta } = input.slop;
     const max = input.maxSlopDelta ?? 10;
     const sign = delta.deltaPoints > 0 ? "+" : "";
     const scope =
       input.diff.stats.files === 0
-        ? "изменённых файлов нет"
-        : `индекс изменений ${String(report.index)}/100`;
+        ? t("изменённых файлов нет", "no changed files")
+        : t(`индекс изменений ${String(report.index)}/100`, `change index ${String(report.index)}/100`);
     const details = delta.categories
       .filter((category) => category.introduced > 0)
       .map((category) => `${category.label}: +${String(category.introduced)}`);
@@ -259,16 +279,16 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
       check(
         "slop",
         delta.deltaPoints > max ? "fail" : "pass",
-        `дельта ${sign}${String(delta.deltaPoints)} пунктов (${scope})`,
+        t(`дельта ${sign}${String(delta.deltaPoints)} пунктов (${scope})`, `delta ${sign}${String(delta.deltaPoints)} points (${scope})`),
         details,
       ),
     );
   }
 
   if (disabled.has("honeypot")) {
-    checks.push(check("honeypot", "skip", "отключено (--no-honeypot)"));
+    checks.push(check("honeypot", "skip", t("отключено (--no-honeypot)", "disabled (--no-honeypot)")));
   } else if (!input.honeypot) {
-    checks.push(check("honeypot", "skip", input.honeypotSkip ?? "honeypot не развёрнут"));
+    checks.push(check("honeypot", "skip", input.honeypotSkip ?? t("honeypot не развёрнут", "honeypot not deployed")));
   } else if (input.honeypot.triggers.length > 0) {
     checks.push(
       check(
@@ -282,13 +302,13 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
       ),
     );
   } else {
-    checks.push(check("honeypot", "pass", "ловушек не задето"));
+    checks.push(check("honeypot", "pass", t("ловушек не задето", "no honeypots touched")));
   }
 
   if (disabled.has("injection")) {
-    checks.push(check("injection", "skip", "отключено (--no-injection)"));
+    checks.push(check("injection", "skip", t("отключено (--no-injection)", "disabled (--no-injection)")));
   } else if (!input.injection) {
-    checks.push(check("injection", "skip", input.injectionSkip ?? "injection не проверялся"));
+    checks.push(check("injection", "skip", input.injectionSkip ?? t("injection не проверялся", "injection not checked")));
   } else if (input.injection.counts.high > 0) {
     checks.push(
       check(
@@ -301,7 +321,7 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
       ),
     );
   } else {
-    checks.push(check("injection", "pass", "high-находок нет"));
+    checks.push(check("injection", "pass", t("high-находок нет", "no high findings")));
   }
 
   return {
@@ -332,15 +352,18 @@ export function renderPreflight(report: PreflightReport): string {
   if (report.ratchet) {
     const { baseline, updated, total, suppressed, remaining, entries } = report.ratchet;
     lines.push(
-      `Ratchet: ${updated ? "baseline обновлён" : "baseline"} ${baseline}; подавлено ${String(suppressed)} из ${String(total)}, новых ${String(remaining)}; записей в baseline: ${String(entries)}.`,
+      t(
+        `Ratchet: ${updated ? "baseline обновлён" : "baseline"} ${baseline}; подавлено ${String(suppressed)} из ${String(total)}, новых ${String(remaining)}; записей в baseline: ${String(entries)}.`,
+        `Ratchet: ${updated ? "baseline updated" : "baseline"} ${baseline}; suppressed ${String(suppressed)} of ${String(total)}, new ${String(remaining)}; baseline entries: ${String(entries)}.`,
+      ),
     );
   }
   const failed = report.checks.filter((item) => item.status === "fail").length;
   lines.push("");
   lines.push(
     failed === 0
-      ? `Preflight пройден: ${String(report.checks.length)} проверок, замечаний нет.`
-      : `Preflight не пройден: ${String(failed)} из ${String(report.checks.length)} проверок.`,
+      ? t(`Preflight пройден: ${String(report.checks.length)} проверок, замечаний нет.`, `Preflight passed: ${String(report.checks.length)} checks, no findings.`)
+      : t(`Preflight не пройден: ${String(failed)} из ${String(report.checks.length)} проверок.`, `Preflight failed: ${String(failed)} of ${String(report.checks.length)} checks.`),
   );
   return `${lines.join("\n")}\n`;
 }

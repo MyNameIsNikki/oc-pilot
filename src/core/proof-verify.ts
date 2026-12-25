@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { PilotError } from "./errors.js";
+import { t } from "./i18n.js";
 import { runGit } from "./git.js";
 import {
   readReceipt,
@@ -165,20 +166,20 @@ export function verifyProofArtifact(options: {
   };
 
   if (!existsSync(path)) {
-    result.reasons.push(`доказательство не найдено: ${path}`);
+    result.reasons.push(t(`доказательство не найдено: ${path}`, `proof artifact not found: ${path}`));
     return result;
   }
   let parsed: unknown;
   try {
     parsed = readProofFile(path);
   } catch {
-    result.reasons.push(`не удалось прочитать доказательство: ${path}`);
+    result.reasons.push(t(`не удалось прочитать доказательство: ${path}`, `could not read proof artifact: ${path}`));
     return result;
   }
   if (!isProofLike(parsed)) {
     const version = isRecord(parsed) && typeof parsed.version === "number" ? parsed.version : null;
     result.artifactVersion = version;
-    result.reasons.push("структура файла не соответствует формату доказательства oc-pilot");
+    result.reasons.push(t("структура файла не соответствует формату доказательства oc-pilot", "file structure does not match the oc-pilot proof format"));
     return result;
   }
   const proof = parsed;
@@ -188,30 +189,41 @@ export function verifyProofArtifact(options: {
   result.commit.matches = proof.commit !== null && head !== null ? proof.commit === head : null;
 
   if (proof.version !== SUPPORTED_PROOF_VERSION) {
-    result.reasons.push(`версия артефакта ${String(proof.version)} не поддерживается; ожидается ${SUPPORTED_PROOF_VERSION}`);
+    result.reasons.push(t(
+      `версия артефакта ${String(proof.version)} не поддерживается; ожидается ${SUPPORTED_PROOF_VERSION}`,
+      `artifact version ${String(proof.version)} is not supported; expected ${SUPPORTED_PROOF_VERSION}`,
+    ));
     return result;
   }
   if (options.checkCommit && result.commit.matches === false) {
-    result.reasons.push(`коммит доказательства ${proof.commit?.slice(0, 12)} не совпадает с HEAD ${head?.slice(0, 12)}`);
+    result.reasons.push(t(
+      `коммит доказательства ${proof.commit?.slice(0, 12)} не совпадает с HEAD ${head?.slice(0, 12)}`,
+      `proof commit ${proof.commit?.slice(0, 12)} does not match HEAD ${head?.slice(0, 12)}`,
+    ));
   }
 
   const receiptFile = findReceipt(path, proof, options.receiptPath, cwd);
   result.receiptPath = receiptFile;
   if (receiptFile === null || !existsSync(receiptFile)) {
-    result.reasons.push("квитанция не найдена рядом с доказательством; укажите --receipt <file>");
+    result.reasons.push(t("квитанция не найдена рядом с доказательством; укажите --receipt <file>", "receipt not found next to the proof; pass --receipt <file>"));
     return result;
   }
   let receipt: Receipt;
   try {
     receipt = readReceipt(receiptFile);
   } catch (error) {
-    result.reasons.push(`квитанция не прочитана: ${error instanceof PilotError ? error.message : String(error)}`);
+    result.reasons.push(t(
+      `квитанция не прочитана: ${error instanceof PilotError ? error.message : String(error)}`,
+      `receipt not read: ${error instanceof PilotError ? error.message : String(error)}`,
+    ));
     return result;
   }
 
   const { hash, signature, ...body } = receipt;
   result.hashOk = hash === receiptHash(body as ReceiptBody);
-  if (!result.hashOk) result.reasons.push("хеш квитанции не совпадает: файл изменён после создания");
+  if (!result.hashOk) {
+    result.reasons.push(t("хеш квитанции не совпадает: файл изменён после создания", "receipt hash mismatch: the file changed after creation"));
+  }
 
   result.bound =
     proof.receipt.hash === receipt.hash &&
@@ -224,7 +236,12 @@ export function verifyProofArtifact(options: {
     proof.diff.deletions === receipt.diff.deletions &&
     sameJson(proof.preflight, receipt.preflight) &&
     sameJson(proof.tests, receipt.tests);
-  if (!result.bound) result.reasons.push("квитанция не соответствует доказательству: различаются хеш, подпись, коммит, diff, preflight или тесты");
+  if (!result.bound) {
+    result.reasons.push(t(
+      "квитанция не соответствует доказательству: различаются хеш, подпись, коммит, diff, preflight или тесты",
+      "receipt does not match the proof: hash, signature, commit, diff, preflight or tests differ",
+    ));
+  }
 
   const expected = expectedDecision(receipt);
   result.decisionConsistent =
@@ -232,7 +249,10 @@ export function verifyProofArtifact(options: {
     proof.evidenceStatus === expected.evidenceStatus &&
     sameStringArray(proof.evidenceReasons, expected.evidenceReasons);
   if (!result.decisionConsistent) {
-    result.reasons.push(`вердикт доказательства «${proof.decision}» не соответствует данным квитанции «${expected.decision}»`);
+    result.reasons.push(t(
+      `вердикт доказательства «${proof.decision}» не соответствует данным квитанции «${expected.decision}»`,
+      `proof decision "${proof.decision}" does not match receipt evidence "${expected.decision}"`,
+    ));
   }
 
   const publicKey = options.publicKeyPem ?? readReceiptPublicKey(cwd);
@@ -245,8 +265,10 @@ export function verifyProofArtifact(options: {
   } else {
     result.signature = verifyReceiptSignature(receipt, publicKey) ? "valid" : "invalid";
   }
-  if (result.signature === "invalid") result.reasons.push("подпись квитанции недействительна");
-  if (publicKey !== undefined && result.signature === "missing") result.reasons.push("квитанция не подписана, а проверка требует подпись");
+  if (result.signature === "invalid") result.reasons.push(t("подпись квитанции недействительна", "receipt signature is invalid"));
+  if (publicKey !== undefined && result.signature === "missing") {
+    result.reasons.push(t("квитанция не подписана, а проверка требует подпись", "receipt is not signed but verification requires a signature"));
+  }
   if (result.signature === "unchecked") result.warnings.push("signature_unchecked");
   if (result.signature === "missing" && publicKey === undefined) result.warnings.push("signature_missing");
   if (result.commit.matches === null) result.warnings.push("head_unavailable");
@@ -258,30 +280,40 @@ export function verifyProofArtifact(options: {
 
 function signatureLabel(status: ReceiptSignatureStatus): string {
   return status === "valid"
-    ? "действительна"
+    ? t("действительна", "valid")
     : status === "invalid"
-      ? "недействительна"
+      ? t("недействительна", "invalid")
       : status === "unchecked"
-        ? "не проверялась (нет публичного ключа)"
-        : "отсутствует";
+        ? t("не проверялась (нет публичного ключа)", "not checked (no public key)")
+        : t("отсутствует", "missing");
 }
 
 export function renderProofVerification(result: ProofVerification): string {
+  const artifactVersion = result.artifactVersion !== null
+    ? t(` (версия ${String(result.artifactVersion)})`, ` (version ${String(result.artifactVersion)})`)
+    : "";
   const lines = [
-    `Проверка доказательства: ${result.ok ? "действительна" : "недействительна"}.`,
-    `  артефакт: ${result.path}${result.artifactVersion !== null ? ` (версия ${String(result.artifactVersion)})` : ""}`,
-    `  вердикт: ${result.decision ?? "неизвестен"}`,
-    `  квитанция: ${result.receiptPath ?? "не найдена"}`,
-    `  хеш квитанции: ${result.hashOk ? "в порядке" : "не совпадает"}`,
-    `  привязка к квитанции: ${result.bound ? "в порядке" : "нарушена"}`,
-    `  вердикт согласован с квитанцией: ${result.decisionConsistent ? "да" : "нет"}`,
-    `  подпись: ${signatureLabel(result.signature)}`,
+    t(
+      `Проверка доказательства: ${result.ok ? "действительна" : "недействительна"}.`,
+      `Proof verification: ${result.ok ? "valid" : "invalid"}.`,
+    ),
+    t(`  артефакт: ${result.path}${artifactVersion}`, `  artifact: ${result.path}${artifactVersion}`),
+    t(`  вердикт: ${result.decision ?? "неизвестен"}`, `  decision: ${result.decision ?? "unknown"}`),
+    t(`  квитанция: ${result.receiptPath ?? "не найдена"}`, `  receipt: ${result.receiptPath ?? "not found"}`),
+    t(`  хеш квитанции: ${result.hashOk ? "в порядке" : "не совпадает"}`, `  receipt hash: ${result.hashOk ? "ok" : "mismatch"}`),
+    t(`  привязка к квитанции: ${result.bound ? "в порядке" : "нарушена"}`, `  binding to receipt: ${result.bound ? "ok" : "broken"}`),
+    t(`  вердикт согласован с квитанцией: ${result.decisionConsistent ? "да" : "нет"}`, `  decision matches receipt: ${result.decisionConsistent ? "yes" : "no"}`),
+    t(`  подпись: ${signatureLabel(result.signature)}`, `  signature: ${signatureLabel(result.signature)}`),
   ];
-  const artifactCommit = result.commit.artifact?.slice(0, 12) ?? "нет";
-  const headText = result.commit.head?.slice(0, 12) ?? "нет";
-  const matchText = result.commit.matches === null ? "" : result.commit.matches ? " (совпадает)" : " (не совпадает)";
-  lines.push(`  коммит: ${artifactCommit}; HEAD: ${headText}${matchText}`);
-  if (result.warnings.length > 0) lines.push(`  предупреждения: ${result.warnings.join(", ")}`);
-  if (result.reasons.length > 0) lines.push(`  причины: ${result.reasons.join("; ")}`);
+  const artifactCommit = result.commit.artifact?.slice(0, 12) ?? t("нет", "none");
+  const headText = result.commit.head?.slice(0, 12) ?? t("нет", "none");
+  const matchText = result.commit.matches === null
+    ? ""
+    : result.commit.matches
+      ? t(" (совпадает)", " (matches)")
+      : t(" (не совпадает)", " (mismatch)");
+  lines.push(t(`  коммит: ${artifactCommit}; HEAD: ${headText}${matchText}`, `  commit: ${artifactCommit}; HEAD: ${headText}${matchText}`));
+  if (result.warnings.length > 0) lines.push(t(`  предупреждения: ${result.warnings.join(", ")}`, `  warnings: ${result.warnings.join(", ")}`));
+  if (result.reasons.length > 0) lines.push(t(`  причины: ${result.reasons.join("; ")}`, `  reasons: ${result.reasons.join("; ")}`));
   return `${lines.join("\n")}\n`;
 }

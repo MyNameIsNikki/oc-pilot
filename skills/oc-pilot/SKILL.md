@@ -173,7 +173,7 @@ oc-pilot autopsy HEAD~1 --depth 10
 oc-pilot echo --name my-team --svg --output badges.svg
 ```
 
-Use `--lang ru` for Russian model output. The CLI UI itself may be Russian.
+Use `--lang ru` for Russian model output. The CLI locale defaults to Russian; pass `--lang en` or set `OC_PILOT_LANG=en` for English CLI messages and help (top-level help, preflight, prove, receipt, explain, ratchet and shared errors are translated).
 
 ## Related skills
 

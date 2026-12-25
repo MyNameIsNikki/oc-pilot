@@ -4,6 +4,7 @@ import { auditDependencies, type DepSeverity } from "./deps-health.js";
 import { authzFingerprint, loadFindingsBaseline, sastFingerprint } from "./findings-baseline.js";
 import type { DiffData } from "./diff-source.js";
 import { log } from "./log.js";
+import { t } from "./i18n.js";
 import {
   buildPreflightReport,
   scopeDependencyIssues,
@@ -58,7 +59,10 @@ export function collectPreflightInput(
   let depsSkip: string | undefined;
   if (!disabled.includes("deps")) {
     const audit = auditDependencies(cwd);
-    if (!audit.supported) depsSkip = `не поддерживается: ${audit.unsupportedReason ?? audit.packageName}`;
+    if (!audit.supported) {
+      const reason = audit.unsupportedReason ?? audit.packageName;
+      depsSkip = t(`не поддерживается: ${reason}`, `not supported: ${reason}`);
+    }
     deps = { audit, issues: scopeDependencyIssues(audit.issues, data.changedFiles, data.diff) };
   }
 
@@ -71,8 +75,11 @@ export function collectPreflightInput(
       slop = { report: result.current, delta: result.delta };
     } catch (error) {
       if (options.since !== undefined) throw error;
-      slopSkip = `нет базы для сравнения (${ref})`;
-      log.detail(`Дельта slop недоступна: ${error instanceof Error ? error.message : String(error)}`);
+      slopSkip = t(`нет базы для сравнения (${ref})`, `no baseline to compare (${ref})`);
+      log.detail(t(
+        `Дельта slop недоступна: ${error instanceof Error ? error.message : String(error)}`,
+        `Slop delta unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      ));
     }
   }
 
@@ -83,7 +90,10 @@ export function collectPreflightInput(
     sastBaseline = new Set(baseline.baseline.sast);
     authzBaseline = new Set(baseline.baseline.authz);
   } catch (error) {
-    log.warn(`Baseline не прочитан: ${error instanceof Error ? error.message : String(error)}`);
+    log.warn(t(
+      `Baseline не прочитан: ${error instanceof Error ? error.message : String(error)}`,
+      `Findings baseline not read: ${error instanceof Error ? error.message : String(error)}`,
+    ));
   }
 
   let sast: SastFinding[] | null = null;
@@ -97,7 +107,7 @@ export function collectPreflightInput(
         (options.includeTests === true || !isTestFile(file)),
     );
     if (files.length === 0) {
-      sastSkip = "нет изменённых файлов для анализа";
+      sastSkip = t("нет изменённых файлов для анализа", "no changed files to analyze");
     } else {
       sast = [];
       for (const file of files) {
@@ -119,7 +129,7 @@ export function collectPreflightInput(
         (options.includeTests === true || !isTestFile(file)),
     );
     if (files.length === 0) {
-      authzSkip = "нет изменённых файлов для анализа";
+      authzSkip = t("нет изменённых файлов для анализа", "no changed files to analyze");
     } else {
       authz = [];
       for (const file of files) {
@@ -151,7 +161,17 @@ export function collectPreflightInput(
     slopSkip,
     honeypot: disabled.includes("honeypot") ? null : detectHoneypotTriggers(cwd, data.diff, data.changedFiles),
     injection: disabled.includes("injection") ? null : scopedInjectionFiles !== undefined && scopedInjectionFiles.length === 0
-      ? { files: 0, skipped: 0, findings: [], counts: { high: 0, medium: 0, low: 0 }, summary: "В выбранном scope файлов нет.", content: "Injection scan: 0 file(s), 0 finding(s)\nВ выбранном scope файлов нет.\n" }
+      ? {
+        files: 0,
+        skipped: 0,
+        findings: [],
+        counts: { high: 0, medium: 0, low: 0 },
+        summary: t("В выбранном scope файлов нет.", "No files in the selected scope."),
+        content: t(
+          "Injection scan: 0 file(s), 0 finding(s)\nВ выбранном scope файлов нет.\n",
+          "Injection scan: 0 file(s), 0 finding(s)\nNo files in the selected scope.\n",
+        ),
+      }
       : scanInjection(cwd, { include: injectionInclude, exclude: injectionExclude }),
     injectionScope: {
       mode: options.injectionWholeRepo ? "whole-repo" : "diff",

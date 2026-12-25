@@ -90,7 +90,7 @@ test("prove schema accepts pass, incomplete and signed artifacts and rejects ver
     schemaVersion: SCHEMA_VERSION,
     version: 2,
     tool: "oc-pilot",
-    toolVersion: "0.200.0",
+    toolVersion: "0.201.0",
     createdAt: "2026-01-01T00:00:00.000Z",
     decision: "pass",
     evidenceStatus: "complete",

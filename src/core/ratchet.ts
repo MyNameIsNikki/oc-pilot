@@ -4,6 +4,7 @@ import { dirname, relative, resolve, sep } from "node:path";
 import type { SecretFinding } from "../types.js";
 import type { DepIssue } from "./deps-health.js";
 import { PilotError } from "./errors.js";
+import { t } from "./i18n.js";
 import { authzFingerprint, sastFingerprint } from "./findings-baseline.js";
 import type { HoneypotTrigger } from "./honeypot.js";
 import type { InjectionFinding, InjectionReport } from "./injection.js";
@@ -83,8 +84,11 @@ function asStringRecord(value: unknown): Record<string, unknown> {
 export function loadRatchetBaseline(cwd: string, file: string): RatchetBaseline {
   const path = resolve(cwd, file);
   if (!existsSync(path)) {
-    throw new PilotError(`Ratchet baseline не найден: ${file}`, {
-      hint: "Создайте baseline командой с --update-baseline (по умолчанию .oc-pilot/ratchet.json).",
+    throw new PilotError(t(`Ratchet baseline не найден: ${file}`, `Ratchet baseline not found: ${file}`), {
+      hint: t(
+        "Создайте baseline командой с --update-baseline (по умолчанию .oc-pilot/ratchet.json).",
+        "Create a baseline with a command that takes --update-baseline (default .oc-pilot/ratchet.json).",
+      ),
       exitCode: 2,
     });
   }
@@ -92,15 +96,24 @@ export function loadRatchetBaseline(cwd: string, file: string): RatchetBaseline 
   try {
     data = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
   } catch {
-    throw new PilotError(`Не удалось прочитать ratchet baseline: ${file}`, {
-      hint: "Файл baseline должен содержать JSON, созданный через --update-baseline.",
+    throw new PilotError(t(`Не удалось прочитать ratchet baseline: ${file}`, `Could not read the ratchet baseline: ${file}`), {
+      hint: t(
+        "Файл baseline должен содержать JSON, созданный через --update-baseline.",
+        "The baseline file must contain JSON created by --update-baseline.",
+      ),
       exitCode: 2,
     });
   }
   const record = asStringRecord(data);
   if (record.version !== RATCHET_VERSION) {
-    throw new PilotError(`Неподдерживаемая версия ratchet baseline: ${String(record.version)}`, {
-      hint: `Ожидается версия ${RATCHET_VERSION}. Пересоздайте baseline через --update-baseline.`,
+    throw new PilotError(t(
+      `Неподдерживаемая версия ratchet baseline: ${String(record.version)}`,
+      `Unsupported ratchet baseline version: ${String(record.version)}`,
+    ), {
+      hint: t(
+        `Ожидается версия ${RATCHET_VERSION}. Пересоздайте baseline через --update-baseline.`,
+        `Expected version ${RATCHET_VERSION}. Recreate the baseline with --update-baseline.`,
+      ),
       exitCode: 2,
     });
   }
@@ -137,8 +150,11 @@ function filterInjectionReport(report: InjectionReport, keep: (finding: Injectio
   const counts: InjectionReport["counts"] = { high: 0, medium: 0, low: 0 };
   for (const finding of findings) counts[finding.severity] += 1;
   const summary = findings.length === 0
-    ? "Prompt-injection не найдено."
-    : `Найдено потенциальных prompt-injection: ${String(findings.length)} (high ${String(counts.high)}, medium ${String(counts.medium)}, low ${String(counts.low)}).`;
+    ? t("Prompt-injection не найдено.", "No prompt injection found.")
+    : t(
+        `Найдено потенциальных prompt-injection: ${String(findings.length)} (high ${String(counts.high)}, medium ${String(counts.medium)}, low ${String(counts.low)}).`,
+        `Potential prompt injection findings: ${String(findings.length)} (high ${String(counts.high)}, medium ${String(counts.medium)}, low ${String(counts.low)}).`,
+      );
   return { ...report, findings, counts, summary };
 }
 

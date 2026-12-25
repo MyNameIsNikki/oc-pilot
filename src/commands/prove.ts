@@ -1,16 +1,14 @@
-import { mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, lstatSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { randomUUID } from "node:crypto";
-import { loadDiff } from "../core/diff-source.js";
+import { writeJsonAtomically } from "../core/atomic-json.js";
 import { PilotError } from "../core/errors.js";
 import { activeFlight, addFlightNote, createCheckpoint, startFlight } from "../core/flight.js";
+import { getCliLocale, t } from "../core/i18n.js";
 import { writeOutput } from "../core/io.js";
 import { log } from "../core/log.js";
-import { COMMON_HELP, parseCommandArgs, resolveContext, withCommon, type OptionSpec } from "../core/options.js";
+import { COMMON_HELP, commonHelp, parseCommandArgs, resolveContext, withCommon, type OptionSpec } from "../core/options.js";
 import { asBoolean, asString, type ArgsValues } from "../core/parse.js";
-import { buildPreflightReport, renderPreflight, type PreflightReport } from "../core/preflight.js";
-import { collectPreflightInput } from "../core/preflight-run.js";
-import { parsePolicyPreset } from "../core/policy-preset.js";
+import { renderPreflight, type PreflightReport } from "../core/preflight.js";
 import { preflightSarif } from "../core/preflight-sarif.js";
 import { verifyProofArtifact, renderProofVerification } from "../core/proof-verify.js";
 import {
@@ -23,13 +21,7 @@ import {
 import { SCHEMA_VERSION } from "../core/schema.js";
 import { VERSION } from "../version.js";
 import { buildEvidenceReceipt, runEvidenceTests } from "./evidence.js";
-import {
-  PREFLIGHT_HELP,
-  PREFLIGHT_OPTION_SPEC,
-  applyRatchetFromValues,
-  collectPreflightOptions,
-  maybeCheckInvariants,
-} from "./preflight-common.js";
+import { PREFLIGHT_HELP, PREFLIGHT_OPTION_SPEC, preflightHelp, runOfflinePreflight } from "./preflight-common.js";
 
 const PROOF_VERSION = 2;
 
@@ -115,44 +107,102 @@ export interface ProofArtifact {
   flight: { id: string; checkpoint: string; commit: string } | null;
 }
 
+function helpText(): string {
+  if (getCliLocale() !== "en") return HELP;
+  return `Usage:
+  oc-pilot prove [paths] [options]
+  oc-pilot prove --verify [proof.json] [--receipt <file>] [--public-key <file>] [--check-commit]
+
+One command — one proof of change. Runs offline preflight and the test suite
+(when detected or configured), collects a receipt and writes the proof artifact
+.git/oc-pilot/proof.json with a pass, fail or incomplete verdict.
+An incomplete verdict means some checks were skipped or tests did not run;
+--require-complete turns that verdict into a blocking one (exit 3).
+When a flight is active (oc-pilot flight start), also records a note and
+checkpoint in the flight journal.
+
+Options:
+${preflightHelp()}      --command <cmd>       test command (default testCommand or auto-detected)
+      --no-run              do not run tests
+      --sign                sign the receipt with an Ed25519 key
+      --key <file>          private key for --sign (or OC_PILOT_RECEIPT_KEY)
+      --receipt-out <file>  where to save the receipt (default .git/oc-pilot/receipt.json)
+  -o, --output <file>       where to write the artifact (default .git/oc-pilot/proof.json)
+      --format sarif        print preflight findings in SARIF 2.1.0 instead of text
+      --start-flight        start a flight if none is active
+      --flight-name <name>  flight name for --start-flight (default prove)
+      --no-flight           do not write a note or checkpoint to the flight journal
+      --require-complete    return exit 3 when the proof is incomplete
+      --verify              verify the artifact, receipt and verdict offline (exit 0 or 1)
+      --receipt <file>      receipt for --verify (default next to the artifact)
+      --public-key <file>   public key for --verify (or .oc-pilot/receipt.pub)
+      --check-commit        with --verify require the artifact commit to match HEAD
+${commonHelp()}
+
+Exit codes:
+  0  proof is pass or incomplete (without --require-complete); for --verify — verification passed
+  1  proof is fail; for --verify — verification failed
+  2  argument or save error
+  3  proof is incomplete with --require-complete
+
+Examples:
+  oc-pilot prove --staged
+  oc-pilot prove --base main --command "npm test"
+  oc-pilot prove --staged --sign --key receipt.key --json
+  oc-pilot prove --staged --start-flight
+  oc-pilot prove --verify .git/oc-pilot/proof.json --json
+  oc-pilot preflight --update-baseline && oc-pilot preflight --baseline .oc-pilot/ratchet.json`;
+}
+
 function writeArtifact(path: string, payload: ProofArtifact): string {
   const resolved = isAbsolute(path) ? path : resolve(path);
-  mkdirSync(dirname(resolved), { recursive: true });
-  const temporary = `${resolved}.${randomUUID()}.tmp`;
-  try {
-    const existing = lstatSync(resolved, { throwIfNoEntry: false });
-    if (existing?.isSymbolicLink()) throw new Error("Proof destination must not be a symbolic link");
-    writeFileSync(temporary, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-    renameSync(temporary, resolved);
-  } catch (error) {
-    try { unlinkSync(temporary); } catch { /* best effort cleanup */ }
-    throw new PilotError("Не удалось сохранить артефакт доказательства", {
-      hint: error instanceof Error ? error.message : "Проверьте путь и права на запись.",
+  return writeJsonAtomically({
+    resolved,
+    payload,
+    symlinkMessage: "Proof destination must not be a symbolic link",
+    failure: (error) => new PilotError(t("Не удалось сохранить артефакт доказательства", "Could not save the proof artifact"), {
+      hint: error instanceof Error ? error.message : t("Проверьте путь и права на запись.", "Check the path and write permissions."),
       exitCode: 2,
-    });
-  }
-  return resolved;
+    }),
+  });
 }
 
 function renderProof(proof: ProofArtifact, artifactPath: string, receiptSaved: string): string {
   const lines = [
     renderPreflight(proof.preflight).trimEnd(),
     "",
-    `Доказательство: ${proof.decision}`,
-    `  коммит: ${proof.commit ?? "нет"}${proof.dirty ? " (грязное дерево)" : ""}`,
-    `  тесты: ${proof.tests === null ? "не запускались" : `${proof.tests.passed ? "pass" : "fail"} — ${proof.tests.command}`}`,
-    `  квитанция: ${receiptSaved} (${proof.receipt.hash.slice(0, 12)}${proof.receipt.signature ? ", подписана" : ""})`,
-    `  полёт: ${proof.flight ? `${proof.flight.id}, чекпоинт ${proof.flight.checkpoint}` : "не записан"}`,
-    ...(proof.decision !== "pass" && proof.evidenceReasons.length > 0 ? [`  причины: ${proof.evidenceReasons.join(", ")}`] : []),
-    `  артефакт: ${artifactPath}`,
+    t(`Доказательство: ${proof.decision}`, `Proof: ${proof.decision}`),
+    t(
+      `  коммит: ${proof.commit ?? "нет"}${proof.dirty ? " (грязное дерево)" : ""}`,
+      `  commit: ${proof.commit ?? "none"}${proof.dirty ? " (dirty worktree)" : ""}`,
+    ),
+    t(
+      `  тесты: ${proof.tests === null ? "не запускались" : `${proof.tests.passed ? "pass" : "fail"} — ${proof.tests.command}`}`,
+      `  tests: ${proof.tests === null ? "not run" : `${proof.tests.passed ? "pass" : "fail"} — ${proof.tests.command}`}`,
+    ),
+    t(
+      `  квитанция: ${receiptSaved} (${proof.receipt.hash.slice(0, 12)}${proof.receipt.signature ? ", подписана" : ""})`,
+      `  receipt: ${receiptSaved} (${proof.receipt.hash.slice(0, 12)}${proof.receipt.signature ? ", signed" : ""})`,
+    ),
+    t(
+      `  полёт: ${proof.flight ? `${proof.flight.id}, чекпоинт ${proof.flight.checkpoint}` : "не записан"}`,
+      `  flight: ${proof.flight ? `${proof.flight.id}, checkpoint ${proof.flight.checkpoint}` : "not recorded"}`,
+    ),
+    ...(proof.decision !== "pass" && proof.evidenceReasons.length > 0
+      ? [t(`  причины: ${proof.evidenceReasons.join(", ")}`, `  reasons: ${proof.evidenceReasons.join(", ")}`)]
+      : []),
+    t(`  артефакт: ${artifactPath}`, `  artifact: ${artifactPath}`),
   ];
   return `${lines.join("\n")}\n`;
 }
 
 function runVerify(values: ArgsValues, ctx: ReturnType<typeof resolveContext>, positionals: string[]): number {
   if (positionals.length > 1) {
-    throw new PilotError("prove --verify принимает один путь к артефакту", {
-      hint: "Использование: oc-pilot prove --verify [proof.json] [--receipt <file>].",
+    throw new PilotError(t("prove --verify принимает один путь к артефакту", "prove --verify accepts one artifact path"), {
+      hint: t(
+        "Использование: oc-pilot prove --verify [proof.json] [--receipt <file>].",
+        "Usage: oc-pilot prove --verify [proof.json] [--receipt <file>].",
+      ),
       exitCode: 2,
     });
   }
@@ -162,8 +212,8 @@ function runVerify(values: ArgsValues, ctx: ReturnType<typeof resolveContext>, p
     try {
       publicKeyPem = readFileSync(resolve(ctx.cwd, keyFile), "utf8");
     } catch {
-      throw new PilotError(`Не удалось прочитать публичный ключ: ${keyFile}`, {
-        hint: "Укажите --public-key <file> с Ed25519-ключом в PEM.",
+      throw new PilotError(t(`Не удалось прочитать публичный ключ: ${keyFile}`, `Could not read the public key: ${keyFile}`), {
+        hint: t("Укажите --public-key <file> с Ed25519-ключом в PEM.", "Point --public-key <file> at an Ed25519 PEM key."),
         exitCode: 2,
       });
     }
@@ -179,27 +229,21 @@ function runVerify(values: ArgsValues, ctx: ReturnType<typeof resolveContext>, p
     ? `${JSON.stringify({ schemaVersion: SCHEMA_VERSION, ...verification }, null, 2)}\n`
     : renderProofVerification(verification);
   const wrote = writeOutput(text, ctx.flags.output);
-  if (wrote) log.success(`Отчёт сохранён: ${wrote}`);
+  if (wrote) log.success(t(`Отчёт сохранён: ${wrote}`, `Report saved: ${wrote}`));
   return verification.ok ? 0 : 1;
 }
 
 export async function runProve(argv: string[]): Promise<number> {
   const { values, positionals } = parseCommandArgs(argv, OPTIONS);
   if (asBoolean(values, "help")) {
-    process.stdout.write(HELP);
+    process.stdout.write(helpText());
     return 0;
   }
 
   const ctx = resolveContext(values);
   if (asBoolean(values, "verify")) return runVerify(values, ctx, positionals);
 
-  const presetRaw = asString(values, "preset");
-  const preset = presetRaw === undefined ? undefined : parsePolicyPreset(presetRaw);
-  const data = await loadDiff(values, ctx, positionals, { optionalGit: true });
-  const gathered = collectPreflightInput(ctx.cwd, data, collectPreflightOptions(ctx, values, preset));
-  const input = applyRatchetFromValues(ctx, values, gathered);
-  const report = buildPreflightReport(input);
-  const invariants = await maybeCheckInvariants(values, ctx, data);
+  const { data, input, report, invariants } = await runOfflinePreflight(ctx, values, positionals);
   const tests = await runEvidenceTests(values, ctx, "доказательство");
   const { receipt, snapshot } = buildEvidenceReceipt(values, ctx, data, report, tests);
 
@@ -225,7 +269,10 @@ export async function runProve(argv: string[]): Promise<number> {
         flight = { id: session.meta.id, checkpoint: checkpoint.label, commit: checkpoint.commit };
       }
     } catch (error) {
-      log.warn(`Журнал полёта не обновлён: ${error instanceof Error ? error.message : String(error)}`);
+      log.warn(t(
+        `Журнал полёта не обновлён: ${error instanceof Error ? error.message : String(error)}`,
+        `Flight journal not updated: ${error instanceof Error ? error.message : String(error)}`,
+      ));
       flight = null;
     }
   }
@@ -260,9 +307,14 @@ export async function runProve(argv: string[]): Promise<number> {
       ? `${JSON.stringify(proof, null, 2)}\n`
       : renderProof(proof, saved, receiptSaved);
   writeOutput(text);
-  if (!ctx.flags.json && ctx.flags.format !== "sarif") log.success(`Доказательство записано: ${saved}`);
+  if (!ctx.flags.json && ctx.flags.format !== "sarif") {
+    log.success(t(`Доказательство записано: ${saved}`, `Proof written: ${saved}`));
+  }
   if (readReceiptPublicKey(ctx.cwd) && !proof.receipt.signature) {
-    log.detail("Публичный ключ квитанции найден: подпишите доказательство через --sign --key <file>.");
+    log.detail(t(
+      "Публичный ключ квитанции найден: подпишите доказательство через --sign --key <file>.",
+      "Receipt public key found: sign the proof with --sign --key <file>.",
+    ));
   }
 
   if (decision === "fail") return 1;
